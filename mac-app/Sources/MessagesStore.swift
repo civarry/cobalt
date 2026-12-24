@@ -305,47 +305,72 @@ private let tapbackLabels: [Int64: String] = [
 
 func decodeAttributedBody(_ data: Data?) -> String? {
     guard let data, data.count >= 8 else { return nil }
-    let marker = Data("NSString".utf8)
-    guard let range = data.range(of: marker) else { return nil }
     let bytes = [UInt8](data)
-    let start = range.upperBound
-    let limit = min(bytes.count, start + 32)
-    var plusIdx = -1
-    var i = start
-    while i < limit {
-        if bytes[i] == 0x2b {
-            plusIdx = i
-            break
-        }
-        i += 1
-    }
-    guard plusIdx >= 0, plusIdx + 1 < bytes.count else { return nil }
+    let dictMarker = Data("NSDictionary".utf8)
+    let markers = [Data("NSMutableString".utf8), Data("NSString".utf8)]
 
-    var lenPos = plusIdx + 1
-    var strLen = 0
-    let first = Int(bytes[lenPos])
-    if first < 0x80 {
-        strLen = first
-        lenPos += 1
-    } else if first == 0x81, lenPos + 3 <= bytes.count {
-        strLen = Int(bytes[lenPos + 1]) | (Int(bytes[lenPos + 2]) << 8)
-        lenPos += 3
-    } else if first == 0x82, lenPos + 4 <= bytes.count {
-        strLen = Int(bytes[lenPos + 1]) | (Int(bytes[lenPos + 2]) << 8) | (Int(bytes[lenPos + 3]) << 16)
-        lenPos += 4
-    } else if first == 0x83, lenPos + 5 <= bytes.count {
-        strLen = Int(bytes[lenPos + 1])
-            | (Int(bytes[lenPos + 2]) << 8)
-            | (Int(bytes[lenPos + 3]) << 16)
-            | (Int(bytes[lenPos + 4]) << 24)
-        lenPos += 5
-    } else {
-        return nil
+    func isUsable(_ s: String) -> Bool {
+        !s.isEmpty && s.unicodeScalars.contains { !CharacterSet.controlCharacters.contains($0) }
     }
-    guard strLen > 0, lenPos + strLen <= bytes.count else { return nil }
-    let slice = Data(bytes[lenPos..<(lenPos + strLen)])
-    let decoded = String(data: slice, encoding: .utf8)
-    return (decoded?.isEmpty == false) ? decoded : nil
+
+    func decodeLengthPrefixed(at prefixIndex: Int) -> String? {
+        var lenPos = prefixIndex + 1
+        guard lenPos < bytes.count else { return nil }
+        let first = Int(bytes[lenPos])
+        let strLen: Int
+        if first < 0x80 {
+            strLen = first
+            lenPos += 1
+        } else if first == 0x81, lenPos + 3 <= bytes.count {
+            strLen = Int(bytes[lenPos + 1]) | (Int(bytes[lenPos + 2]) << 8)
+            lenPos += 3
+        } else if first == 0x82, lenPos + 4 <= bytes.count {
+            strLen = Int(bytes[lenPos + 1])
+                | (Int(bytes[lenPos + 2]) << 8)
+                | (Int(bytes[lenPos + 3]) << 16)
+            lenPos += 4
+        } else if first == 0x83, lenPos + 5 <= bytes.count {
+            strLen = Int(bytes[lenPos + 1])
+                | (Int(bytes[lenPos + 2]) << 8)
+                | (Int(bytes[lenPos + 3]) << 16)
+                | (Int(bytes[lenPos + 4]) << 24)
+            lenPos += 5
+        } else {
+            return nil
+        }
+        guard strLen > 0, strLen <= bytes.count - lenPos else { return nil }
+        let slice = Data(bytes[lenPos..<(lenPos + strLen)])
+        guard let decoded = String(data: slice, encoding: .utf8), isUsable(decoded) else {
+            return nil
+        }
+        return decoded
+    }
+
+    for marker in markers {
+        var searchStart = data.startIndex
+        while let range = data.range(of: marker, options: [], in: searchStart..<data.endIndex) {
+            let start = range.upperBound
+            var limit = min(bytes.count, start + 64)
+            if let dictRange = data.range(of: dictMarker, options: [], in: start..<limit) {
+                limit = dictRange.lowerBound
+            }
+
+            // Prefer 0x2b ('+') length-prefixed UTF-8 payload, then fall back to 0x2a ('*').
+            for prefixByte: UInt8 in [0x2b, 0x2a] {
+                var i = start
+                while i < limit {
+                    if bytes[i] == prefixByte, let decoded = decodeLengthPrefixed(at: i) {
+                        return decoded
+                    }
+                    i += 1
+                }
+            }
+
+            searchStart = range.upperBound
+        }
+    }
+
+    return nil
 }
 
 private func cleanMessageText(text: String?, attrBody: Data?, associatedType: Int64) -> String {
