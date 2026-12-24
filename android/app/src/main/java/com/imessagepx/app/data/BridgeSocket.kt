@@ -13,6 +13,13 @@ sealed class SocketEvent {
     data object Connected : SocketEvent()
     data class Disconnected(val reason: String) : SocketEvent()
     data class NewMessage(val chatId: Long, val message: MessageItem) : SocketEvent()
+    data class MessageUpdated(
+        val chatId: Long,
+        val messageId: Long,
+        val isRead: Boolean,
+        val isDelivered: Boolean,
+        val error: Int,
+    ) : SocketEvent()
     data class ChatUpdated(val chat: ChatSummary) : SocketEvent()
     data class ReactionsUpdated(val chatId: Long) : SocketEvent()
 }
@@ -52,6 +59,21 @@ class BridgeSocket(
                                 val msgObj = json.getJSONObject("message")
                                 val msg = BridgeApi.parseMessage(msgObj)
                                 onEvent(SocketEvent.NewMessage(msg.chatId, msg))
+                            }
+                            "message_updated" -> {
+                                val cid = json.optLong("chatId", -1L)
+                                val mid = json.optLong("messageId", -1L)
+                                if (cid > 0L && mid > 0L) {
+                                    onEvent(
+                                        SocketEvent.MessageUpdated(
+                                            chatId = cid,
+                                            messageId = mid,
+                                            isRead = json.optBoolean("isRead", false),
+                                            isDelivered = json.optBoolean("isDelivered", false),
+                                            error = json.optInt("error", 0),
+                                        )
+                                    )
+                                }
                             }
                             "chat_updated" -> {
                                 val chatObj = json.getJSONObject("chat")

@@ -113,6 +113,33 @@ class ChatRepository(
                 }
                 scope.launch { refreshChats() }
             }
+            is SocketEvent.MessageUpdated -> {
+                var updatedList: List<MessageItem>? = null
+                _messagesByChat.update { current ->
+                    val existing = current[event.chatId] ?: return@update current
+                    var changed = false
+                    val patched = existing.map { msg ->
+                        if (msg.id == event.messageId) {
+                            if (msg.isRead != event.isRead || msg.isDelivered != event.isDelivered || msg.error != event.error) {
+                                changed = true
+                                msg.copy(
+                                    isRead = event.isRead,
+                                    isDelivered = event.isDelivered,
+                                    error = event.error,
+                                )
+                            } else msg
+                        } else msg
+                    }
+                    if (!changed) return@update current
+                    updatedList = patched
+                    current + (event.chatId to patched)
+                }
+                updatedList?.let { list ->
+                    scope.launch {
+                        cache?.saveMessages(event.chatId, list.filter { it.id >= 0 })
+                    }
+                }
+            }
             is SocketEvent.ChatUpdated -> {
                 _chats.update { current ->
                     val updated = current.filterNot { it.id == event.chat.id } + event.chat

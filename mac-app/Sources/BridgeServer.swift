@@ -67,6 +67,8 @@ final class BridgeServer {
     private var pingTimer: DispatchSourceTimer?
     private var lastRowId: Int64 = 0
     private var lastWalMtime: Date? = nil
+    private var lastStateByRowId: [Int64: String] = [:]
+    private let stateLock = NSLock()
     private(set) var activeHosts: [String] = []
     private(set) var boundHostCount: Int = 0
     private(set) var lastClientAt: Date? = nil
@@ -132,6 +134,7 @@ final class BridgeServer {
         store.contacts.load()
         lastRowId = store.getLastRowId()
         lastWalMtime = Self.currentWalMtime()
+        seedRecentMessageStates()
         running = true
 
         var hosts: [String] = ["127.0.0.1"]
@@ -210,6 +213,26 @@ final class BridgeServer {
         self.pingTimer = pinger
     }
 
+    private func messageStateKey(isRead: Bool, isDelivered: Bool, error: Int64, dateEdited: Int64) -> String {
+        "\(isRead)|\(isDelivered)|\(error)|\(dateEdited)"
+    }
+
+    private func seedRecentMessageStates() {
+        let states = store.getRecentMessageStates(limit: 40)
+        var initial: [Int64: String] = [:]
+        for row in states {
+            guard let id = row["id"] as? Int64 else { continue }
+            let isRead = row["isRead"] as? Bool ?? false
+            let isDelivered = row["isDelivered"] as? Bool ?? false
+            let error = row["error"] as? Int64 ?? 0
+            let dateEdited = row["dateEdited"] as? Int64 ?? 0
+            initial[id] = messageStateKey(isRead: isRead, isDelivered: isDelivered, error: error, dateEdited: dateEdited)
+        }
+        stateLock.lock()
+        lastStateByRowId = initial
+        stateLock.unlock()
+    }
+
     private func pollForNewMessages() {
         let mtime = Self.currentWalMtime()
         if mtime == lastWalMtime { return }
@@ -217,6 +240,7 @@ final class BridgeServer {
 
         let newMessages = store.getMessagesSince(lastRowId)
         let tapbackUpdates = store.getNewTapbackChatsSince(lastRowId)
+        let recentStates = store.getRecentMessageStates(limit: 40)
 
         var touchedChats = Set<Int64>()
         if !newMessages.isEmpty {
@@ -242,6 +266,42 @@ final class BridgeServer {
         for cid in tapbackUpdates.chatIds {
             touchedChats.insert(cid)
             broadcastJson(["type": "reactions_updated", "chatId": cid])
+        }
+
+        var stateChanges: [[String: Any]] = []
+        stateLock.lock()
+        var nextStates = lastStateByRowId
+        var seenIds = Set<Int64>()
+        for row in recentStates {
+            guard let id = row["id"] as? Int64 else { continue }
+            seenIds.insert(id)
+            let chatId = row["chatId"] as? Int64 ?? 0
+            let isRead = row["isRead"] as? Bool ?? false
+            let isDelivered = row["isDelivered"] as? Bool ?? false
+            let error = row["error"] as? Int64 ?? 0
+            let dateEdited = row["dateEdited"] as? Int64 ?? 0
+            let key = messageStateKey(isRead: isRead, isDelivered: isDelivered, error: error, dateEdited: dateEdited)
+            if let prev = lastStateByRowId[id], prev != key {
+                stateChanges.append([
+                    "type": "message_updated",
+                    "chatId": chatId,
+                    "messageId": id,
+                    "isRead": isRead,
+                    "isDelivered": isDelivered,
+                    "error": error,
+                    "isEdited": dateEdited > 0,
+                ])
+            }
+            nextStates[id] = key
+        }
+        if nextStates.count > 80 {
+            nextStates = nextStates.filter { seenIds.contains($0.key) }
+        }
+        lastStateByRowId = nextStates
+        stateLock.unlock()
+
+        for payload in stateChanges {
+            broadcastJson(payload)
         }
 
         if !touchedChats.isEmpty {

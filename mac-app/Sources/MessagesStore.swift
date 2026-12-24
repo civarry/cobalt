@@ -370,6 +370,7 @@ final class MessagesStore {
     private var db: OpaquePointer?
     private let queue = DispatchQueue(label: "app.cobalt.sqlite")
     private var readState: [String: Int64] = [:]
+    private var hasDateEditedColumn: Bool? = nil
 
     init(contacts: ContactBook) {
         self.contacts = contacts
@@ -861,6 +862,57 @@ final class MessagesStore {
                 if cid > 0 { cids.insert(cid) }
             }
             return (maxId, cids)
+        }
+    }
+
+    private func hasDateEdited(_ h: OpaquePointer) -> Bool {
+        if let cached = hasDateEditedColumn { return cached }
+        var stmt: OpaquePointer?
+        defer { sqlite3_finalize(stmt) }
+        var found = false
+        if sqlite3_prepare_v2(h, "PRAGMA table_info(message)", -1, &stmt, nil) == SQLITE_OK, let s = stmt {
+            while sqlite3_step(s) == SQLITE_ROW {
+                if colString(s, 1) == "date_edited" {
+                    found = true
+                    break
+                }
+            }
+        }
+        hasDateEditedColumn = found
+        return found
+    }
+
+    func getRecentMessageStates(limit: Int = 40) -> [[String: Any]] {
+        queue.sync {
+            guard let h = openIfNeeded() else { return [] }
+            let safeLimit = max(1, min(200, limit))
+            let dateEditedExpr = hasDateEdited(h) ? "COALESCE(m.date_edited, 0)" : "0"
+            let sql = """
+                SELECT m.ROWID, cmj.chat_id, m.is_read, m.is_delivered, m.error, \(dateEditedExpr)
+                FROM message m
+                LEFT JOIN chat_message_join cmj ON cmj.message_id = m.ROWID
+                WHERE m.item_type = 0
+                  AND (m.associated_message_type = 0 OR m.associated_message_type IS NULL)
+                ORDER BY m.ROWID DESC
+                LIMIT ?
+                """
+            var stmt: OpaquePointer?
+            defer { sqlite3_finalize(stmt) }
+            guard sqlite3_prepare_v2(h, sql, -1, &stmt, nil) == SQLITE_OK, let s = stmt else { return [] }
+            sqlite3_bind_int(s, 1, Int32(safeLimit))
+
+            var rows: [[String: Any]] = []
+            while sqlite3_step(s) == SQLITE_ROW {
+                rows.append([
+                    "id": sqlite3_column_int64(s, 0),
+                    "chatId": sqlite3_column_int64(s, 1),
+                    "isRead": sqlite3_column_int64(s, 2) != 0,
+                    "isDelivered": sqlite3_column_int64(s, 3) != 0,
+                    "error": sqlite3_column_int64(s, 4),
+                    "dateEdited": sqlite3_column_int64(s, 5),
+                ])
+            }
+            return rows
         }
     }
 
