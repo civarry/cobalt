@@ -25,6 +25,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import com.imessagepx.app.service.SyncCheckWorker
 import com.imessagepx.app.service.SyncService
 import com.imessagepx.app.ui.ChatListScreen
 import com.imessagepx.app.ui.ImageLightbox
@@ -79,6 +80,7 @@ class MainActivity : ComponentActivity() {
                 LaunchedEffect(config.isConfigured) {
                     if (config.isConfigured) {
                         SyncService.start(this@MainActivity)
+                        SyncCheckWorker.schedulePeriodic(this@MainActivity)
                         app.repository.refreshChats()
                     }
                 }

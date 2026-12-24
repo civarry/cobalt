@@ -37,7 +37,7 @@ class SyncService : Service() {
 
     override fun onCreate() {
         super.onCreate()
-        createChannels()
+        ensureChannels(this)
         val app = application as App
 
         socket = BridgeSocket { event ->
@@ -101,26 +101,6 @@ class SyncService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
-    private fun createChannels() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val nm = getSystemService(NotificationManager::class.java)
-            nm.createNotificationChannel(
-                NotificationChannel(
-                    CHANNEL_STATUS,
-                    "Bridge Connection",
-                    NotificationManager.IMPORTANCE_MIN,
-                ).apply { description = "Keeps live iMessage sync connected" }
-            )
-            nm.createNotificationChannel(
-                NotificationChannel(
-                    CHANNEL_MESSAGES,
-                    "Messages",
-                    NotificationManager.IMPORTANCE_HIGH,
-                ).apply { description = "Incoming iMessage notifications" }
-            )
-        }
-    }
-
     private fun buildStatusNotification(text: String): Notification {
         val openIntent = PendingIntent.getActivity(
             this,
@@ -147,46 +127,8 @@ class SyncService : Service() {
         val body = msg.text.ifBlank {
             if (msg.attachments.isNotEmpty()) "Sent an attachment" else "New message"
         }
-
-        val openIntent = PendingIntent.getActivity(
-            this,
-            msg.chatId.toInt(),
-            Intent(this, MainActivity::class.java).apply {
-                putExtra(EXTRA_CHAT_ID, msg.chatId)
-                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
-            },
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-        )
-
-        val remoteInput = RemoteInput.Builder(KEY_TEXT_REPLY)
-            .setLabel("Reply")
-            .build()
-        val replyIntent = PendingIntent.getBroadcast(
-            this,
-            msg.chatId.toInt() + 10_000,
-            Intent(this, NotificationReplyReceiver::class.java).apply {
-                putExtra(EXTRA_CHAT_ID, msg.chatId)
-            },
-            PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-        )
-        val replyAction = NotificationCompat.Action.Builder(
-            android.R.drawable.ic_menu_send,
-            "Reply",
-            replyIntent,
-        ).addRemoteInput(remoteInput).build()
-
-        val notification = NotificationCompat.Builder(this, CHANNEL_MESSAGES)
-            .setSmallIcon(android.R.drawable.sym_action_chat)
-            .setContentTitle(title)
-            .setContentText(if (chat?.isGroup == true) "${msg.senderName}: $body" else body)
-            .setAutoCancel(true)
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setContentIntent(openIntent)
-            .addAction(replyAction)
-            .build()
-
-        val nm = getSystemService(NotificationManager::class.java)
-        nm.notify(msg.chatId.toInt() + 1000, notification)
+        val text = if (chat?.isGroup == true) "${msg.senderName}: $body" else body
+        postMessageNotification(this, msg.chatId, title, text)
     }
 
     companion object {
@@ -203,6 +145,68 @@ class SyncService : Service() {
             } else {
                 context.startService(intent)
             }
+        }
+
+        fun ensureChannels(context: Context) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val nm = context.getSystemService(NotificationManager::class.java)
+                nm.createNotificationChannel(
+                    NotificationChannel(
+                        CHANNEL_STATUS,
+                        "Bridge Connection",
+                        NotificationManager.IMPORTANCE_MIN,
+                    ).apply { description = "Keeps live iMessage sync connected" }
+                )
+                nm.createNotificationChannel(
+                    NotificationChannel(
+                        CHANNEL_MESSAGES,
+                        "Messages",
+                        NotificationManager.IMPORTANCE_HIGH,
+                    ).apply { description = "Incoming iMessage notifications" }
+                )
+            }
+        }
+
+        fun postMessageNotification(context: Context, chatId: Long, title: String, body: String) {
+            val openIntent = PendingIntent.getActivity(
+                context,
+                chatId.toInt(),
+                Intent(context, MainActivity::class.java).apply {
+                    putExtra(EXTRA_CHAT_ID, chatId)
+                    flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                },
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            )
+
+            val remoteInput = RemoteInput.Builder(KEY_TEXT_REPLY)
+                .setLabel("Reply")
+                .build()
+            val replyIntent = PendingIntent.getBroadcast(
+                context,
+                chatId.toInt() + 10_000,
+                Intent(context, NotificationReplyReceiver::class.java).apply {
+                    putExtra(EXTRA_CHAT_ID, chatId)
+                },
+                PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            )
+            val replyAction = NotificationCompat.Action.Builder(
+                android.R.drawable.ic_menu_send,
+                "Reply",
+                replyIntent,
+            ).addRemoteInput(remoteInput).build()
+
+            val notification = NotificationCompat.Builder(context, CHANNEL_MESSAGES)
+                .setSmallIcon(android.R.drawable.sym_action_chat)
+                .setContentTitle(title)
+                .setContentText(body)
+                .setAutoCancel(true)
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setContentIntent(openIntent)
+                .addAction(replyAction)
+                .build()
+
+            val nm = context.getSystemService(NotificationManager::class.java)
+            nm.notify(chatId.toInt() + 1000, notification)
         }
 
         fun cancelChatNotification(context: Context, chatId: Long) {

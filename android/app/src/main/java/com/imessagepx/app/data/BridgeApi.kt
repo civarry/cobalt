@@ -55,13 +55,17 @@ class BridgeApi {
         }
     }
 
-    suspend fun getChats(config: BridgeConfig, search: String = ""): Result<List<ChatSummary>> =
+    suspend fun getChats(
+        config: BridgeConfig,
+        search: String = "",
+        limit: Int = 80,
+    ): Result<List<ChatSummary>> =
         withContext(Dispatchers.IO) {
             runCatching {
                 val query = if (search.isNotBlank()) {
-                    "?limit=80&search=${URLEncoder.encode(search.trim(), "UTF-8")}"
+                    "?limit=$limit&search=${URLEncoder.encode(search.trim(), "UTF-8")}"
                 } else {
-                    "?limit=80"
+                    "?limit=$limit"
                 }
                 val req = authRequest(config, "/api/chats$query").get().build()
                 client.newCall(req).execute().use { res ->
