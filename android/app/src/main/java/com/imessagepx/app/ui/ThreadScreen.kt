@@ -1,10 +1,13 @@
 package com.imessagepx.app.ui
 
+import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
 import android.net.Uri
 import android.provider.OpenableColumns
+import androidx.core.content.FileProvider
 import android.util.Base64
 import android.util.Patterns
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -118,6 +121,8 @@ import com.imessagepx.app.ui.theme.IMessageGreen
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import okhttp3.Request
+import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -631,27 +636,113 @@ private fun MessageBubble(
                         )
                         if (message.text.isNotBlank()) Spacer(Modifier.height(4.dp))
                     } else {
+                        val context = LocalContext.current
+                        val attScope = rememberCoroutineScope()
+                        var opening by remember(att.id) { mutableStateOf(false) }
+                        var openError by remember(att.id) { mutableStateOf<String?>(null) }
                         Row(
                             modifier = Modifier
                                 .padding(start = attOuterStart, end = attOuterEnd)
                                 .clip(bubbleShape)
                                 .background(bubbleBrush)
+                                .clickable(enabled = !opening) {
+                                    openError = null
+                                    opening = true
+                                    attScope.launch {
+                                        val downloadResult = withContext(Dispatchers.IO) {
+                                            runCatching {
+                                                val safeName = att.filename
+                                                    .replace(Regex("[^A-Za-z0-9._-]"), "_")
+                                                    .ifBlank { "attachment" }
+                                                val dir = File(context.cacheDir, "attachments").apply { mkdirs() }
+                                                val target = File(dir, "${att.id}-$safeName")
+                                                if (!target.exists() || target.length() == 0L) {
+                                                    val tmp = File(dir, "${att.id}-$safeName.tmp")
+                                                    val req = Request.Builder()
+                                                        .url(api.attachmentUrl(config, att))
+                                                        .get()
+                                                        .build()
+                                                    api.client.newCall(req).execute().use { res ->
+                                                        if (!res.isSuccessful) {
+                                                            error("Download failed (HTTP ${res.code})")
+                                                        }
+                                                        val body = res.body ?: error("Empty response")
+                                                        body.byteStream().use { input ->
+                                                            tmp.outputStream().use { output ->
+                                                                input.copyTo(output)
+                                                            }
+                                                        }
+                                                    }
+                                                    if (!tmp.renameTo(target)) {
+                                                        tmp.copyTo(target, overwrite = true)
+                                                        tmp.delete()
+                                                    }
+                                                }
+                                                target
+                                            }
+                                        }
+                                        opening = false
+                                        downloadResult
+                                            .onSuccess { file ->
+                                                val uri = FileProvider.getUriForFile(
+                                                    context,
+                                                    "${context.packageName}.fileprovider",
+                                                    file,
+                                                )
+                                                val mime = att.mimeType.ifBlank { "*/*" }
+                                                val intent = Intent(Intent.ACTION_VIEW).apply {
+                                                    setDataAndType(uri, mime)
+                                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                                }
+                                                try {
+                                                    context.startActivity(intent)
+                                                } catch (_: ActivityNotFoundException) {
+                                                    openError = "No app can open this file"
+                                                } catch (_: Exception) {
+                                                    openError = "Could not open file"
+                                                }
+                                            }
+                                            .onFailure {
+                                                openError = it.message ?: "Download failed"
+                                            }
+                                    }
+                                }
                                 .padding(horizontal = 12.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Icon(
-                                Icons.Default.AttachFile,
-                                contentDescription = null,
-                                tint = textColor,
-                                modifier = Modifier.size(16.dp),
-                            )
+                            if (opening) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(16.dp),
+                                    strokeWidth = 2.dp,
+                                    color = textColor,
+                                )
+                            } else {
+                                Icon(
+                                    Icons.Default.AttachFile,
+                                    contentDescription = null,
+                                    tint = textColor,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            }
                             Spacer(Modifier.width(6.dp))
                             Text(
-                                text = att.filename,
+                                text = if (opening) "Opening..." else att.filename,
                                 color = textColor,
                                 style = MaterialTheme.typography.bodySmall,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        openError?.let { err ->
+                            Text(
+                                text = err,
+                                color = MaterialTheme.colorScheme.error,
+                                style = MaterialTheme.typography.labelSmall,
+                                modifier = Modifier.padding(
+                                    start = attOuterStart + 4.dp,
+                                    end = attOuterEnd + 4.dp,
+                                    top = 2.dp,
+                                ),
                             )
                         }
                         if (message.text.isNotBlank()) Spacer(Modifier.height(4.dp))

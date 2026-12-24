@@ -441,25 +441,19 @@ final class BridgeServer {
 
         // Bundled Android APK over Tailscale
         if method == "GET" && path == "/download/cobalt.apk" {
-            guard let apkPath = CobaltPaths.bundledApkPath(),
-                  let data = try? Data(contentsOf: URL(fileURLWithPath: apkPath)) else {
+            guard let apkPath = CobaltPaths.bundledApkPath() else {
                 sendJson(conn, status: 404, object: ["error": "APK not bundled"])
                 return
             }
-            let hdr = [
-                "HTTP/1.1 200 OK",
-                "Content-Type: application/vnd.android.package-archive",
-                "Content-Disposition: attachment; filename=\"cobalt.apk\"",
-                "Content-Length: \(data.count)",
-                "Cache-Control: no-store",
-                "Connection: close",
-                "",
-                "",
-            ].joined(separator: "\r\n")
-            var packet = Data(hdr.utf8)
-            packet.append(data)
-            conn.send(packet)
-            conn.close()
+            streamFile(
+                conn,
+                filePath: apkPath,
+                contentType: "application/vnd.android.package-archive",
+                extraHeaders: [
+                    "Content-Disposition: attachment; filename=\"cobalt.apk\"",
+                    "Cache-Control: no-store",
+                ]
+            )
             return
         }
 
@@ -608,24 +602,18 @@ final class BridgeServer {
 
         if method == "GET", path.hasPrefix("/api/attachments/"),
            let attId = Int64(path.dropFirst("/api/attachments/".count)) {
-            guard let prepared = store.prepareAttachmentFile(id: attId),
-                  let data = try? Data(contentsOf: URL(fileURLWithPath: prepared.filePath)) else {
+            guard let prepared = store.prepareAttachmentFile(id: attId) else {
                 sendJson(conn, status: 404, object: ["error": "Attachment unavailable"])
                 return
             }
-            let hdr = [
-                "HTTP/1.1 200 OK",
-                "Content-Type: \(prepared.mimeType)",
-                "Content-Length: \(data.count)",
-                "Cache-Control: private, max-age=86400",
-                "Connection: close",
-                "",
-                "",
-            ].joined(separator: "\r\n")
-            var packet = Data(hdr.utf8)
-            packet.append(data)
-            conn.send(packet)
-            conn.close()
+            streamFile(
+                conn,
+                filePath: prepared.filePath,
+                contentType: prepared.mimeType,
+                extraHeaders: [
+                    "Cache-Control: private, max-age=86400",
+                ]
+            )
             return
         }
 
@@ -638,6 +626,46 @@ final class BridgeServer {
         let end = path.index(path.endIndex, offsetBy: -suffix.count)
         guard start < end else { return nil }
         return Int64(path[start..<end])
+    }
+
+    private func streamFile(
+        _ conn: SocketConnection,
+        filePath: String,
+        contentType: String,
+        extraHeaders: [String] = []
+    ) {
+        guard let attrs = try? FileManager.default.attributesOfItem(atPath: filePath),
+              let fileSize = (attrs[.size] as? NSNumber)?.int64Value,
+              let handle = FileHandle(forReadingAtPath: filePath) else {
+            sendJson(conn, status: 404, object: ["error": "File unavailable"])
+            return
+        }
+        defer {
+            try? handle.close()
+            conn.close()
+        }
+
+        var lines = [
+            "HTTP/1.1 200 OK",
+            "Content-Type: \(contentType)",
+            "Content-Length: \(fileSize)",
+        ]
+        lines.append(contentsOf: extraHeaders)
+        lines.append("Connection: close")
+        lines.append("")
+        lines.append("")
+        let hdr = lines.joined(separator: "\r\n")
+        guard conn.send(Data(hdr.utf8)) else { return }
+
+        while true {
+            let keepGoing = autoreleasepool { () -> Bool in
+                guard let chunk = try? handle.read(upToCount: 65536), !chunk.isEmpty else {
+                    return false
+                }
+                return conn.send(chunk)
+            }
+            if !keepGoing { break }
+        }
     }
 
     private func sendJson(_ conn: SocketConnection, status: Int, object: Any) {
