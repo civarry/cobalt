@@ -138,6 +138,7 @@ fun ThreadScreen(
     onOpenImage: (String) -> Unit,
     onLoadOlder: suspend (Long) -> Boolean,
     onSendText: suspend (String) -> Result<Unit>,
+    onRetryMessage: suspend (tempId: Long, text: String) -> Result<Unit>,
     onSendAttachment: suspend (filename: String, mimeType: String, base64: String, caption: String) -> Result<Unit>,
 ) {
     val context = LocalContext.current
@@ -380,14 +381,11 @@ fun ThreadScreen(
                                             .background(MaterialTheme.colorScheme.primary)
                                             .clickable(enabled = draft.isNotBlank() && !sending) {
                                                 val text = draft.trim()
-                                                sending = true
+                                                draft = ""
                                                 sendError = null
                                                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                                 scope.launch {
                                                     onSendText(text)
-                                                        .onSuccess { draft = "" }
-                                                        .onFailure { sendError = it.message ?: "Send failed" }
-                                                    sending = false
                                                 }
                                             },
                                         contentAlignment = Alignment.Center,
@@ -466,7 +464,9 @@ fun ThreadScreen(
                 val isLastInGroup = !sameSenderNext
                 val showGroupName = chat.isGroup && !msg.isFromMe && isFirstInGroup
                 val showGroupAvatar = chat.isGroup && !msg.isFromMe
-                val showStatus = msg.id == lastOutgoingId
+                val isFailed = msg.sendState == "failed" || msg.error != 0
+                val isSending = msg.sendState == "sending"
+                val showStatus = msg.id == lastOutgoingId || isSending || isFailed
 
                 Column(
                     modifier = Modifier
@@ -504,7 +504,8 @@ fun ThreadScreen(
                         showTimeDetail = expandedTimeId == msg.id,
                         statusLabel = if (showStatus) {
                             when {
-                                msg.error != 0 -> "Not Delivered"
+                                isFailed -> "Not Delivered - Tap to retry"
+                                isSending -> "Sending..."
                                 msg.isRead -> "Read"
                                 msg.isDelivered -> "Delivered"
                                 else -> "Sent"
@@ -513,7 +514,12 @@ fun ThreadScreen(
                         config = config,
                         api = api,
                         onTap = {
-                            expandedTimeId = if (expandedTimeId == msg.id) null else msg.id
+                            if (isFailed && msg.id < 0 && msg.text.isNotBlank()) {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                scope.launch { onRetryMessage(msg.id, msg.text) }
+                            } else {
+                                expandedTimeId = if (expandedTimeId == msg.id) null else msg.id
+                            }
                         },
                         onCopy = {
                             val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
@@ -787,13 +793,20 @@ private fun MessageBubble(
         }
 
         if (statusLabel != null) {
+            val isFailed = message.sendState == "failed" || message.error != 0
             Text(
                 text = statusLabel,
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.Medium,
-                color = if (message.error != 0) MaterialTheme.colorScheme.error
+                color = if (isFailed) MaterialTheme.colorScheme.error
                 else MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(end = 8.dp, top = 2.dp),
+                modifier = Modifier
+                    .padding(end = 8.dp, top = 2.dp)
+                    .then(
+                        if (isFailed && message.id < 0 && message.text.isNotBlank()) {
+                            Modifier.clickable(onClick = onTap)
+                        } else Modifier
+                    ),
             )
         }
     }

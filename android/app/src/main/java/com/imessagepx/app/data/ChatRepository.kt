@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.util.concurrent.atomic.AtomicLong
 
 class ChatRepository(
     val settings: SettingsStore,
@@ -48,6 +49,14 @@ class ChatRepository(
 
     @Volatile
     var activeChatId: Long? = null
+
+    private val nextTempId = AtomicLong(-1L)
+
+    private fun sortMessages(list: List<MessageItem>): List<MessageItem> {
+        val real = list.filter { it.id >= 0 }.sortedBy { it.id }
+        val pending = list.filter { it.id < 0 }.sortedByDescending { it.id }
+        return real + pending
+    }
 
     init {
         cache?.let { c ->
@@ -89,8 +98,14 @@ class ChatRepository(
                 val msg = event.message
                 _messagesByChat.update { current ->
                     val existing = current[msg.chatId] ?: return@update current
-                    if (existing.any { it.id == msg.id }) current
-                    else current + (msg.chatId to (existing + msg).sortedBy { it.id })
+                    if (existing.any { it.id == msg.id }) return@update current
+                    val reconciled = if (msg.isFromMe) {
+                        val matchIdx = existing.indexOfFirst {
+                            it.id < 0 && it.text.trim() == msg.text.trim()
+                        }
+                        if (matchIdx >= 0) existing.filterIndexed { i, _ -> i != matchIdx } else existing
+                    } else existing
+                    current + (msg.chatId to sortMessages(reconciled + msg))
                 }
                 if (!msg.isFromMe && msg.chatId != activeChatId) {
                     val chat = _chats.value.firstOrNull { it.id == msg.chatId }
@@ -154,16 +169,24 @@ class ChatRepository(
             onSuccess = { (items, hasMore) ->
                 var updatedList: List<MessageItem> = items
                 _messagesByChat.update { current ->
+                    val existing = current[chatId].orEmpty()
                     val merged = if (before > 0) {
-                        val existing = current[chatId].orEmpty()
-                        (items + existing).distinctBy { it.id }.sortedBy { it.id }
+                        sortMessages((items + existing).distinctBy { it.id })
                     } else {
-                        items
+                        val pending = existing.filter { it.id < 0 }.toMutableList()
+                        for (real in items) {
+                            if (!real.isFromMe) continue
+                            val idx = pending.indexOfFirst { p ->
+                                p.text.trim() == real.text.trim() && real.date >= p.date - 60_000L
+                            }
+                            if (idx >= 0) pending.removeAt(idx)
+                        }
+                        sortMessages(items + pending)
                     }
                     updatedList = merged
                     current + (chatId to merged)
                 }
-                if (before == 0L) cache?.saveMessages(chatId, updatedList)
+                if (before == 0L) cache?.saveMessages(chatId, updatedList.filter { it.id >= 0 })
                 _hasMoreByChat.update { it + (chatId to hasMore) }
                 _error.value = null
                 true
@@ -177,7 +200,7 @@ class ChatRepository(
 
     suspend fun markChatRead(chatId: Long) {
         val lastMsgId = _chats.value.firstOrNull { it.id == chatId }?.lastMessageId
-            ?: _messagesByChat.value[chatId]?.lastOrNull()?.id
+            ?: _messagesByChat.value[chatId]?.lastOrNull { it.id >= 0 }?.id
             ?: 0L
         _chats.update { list ->
             list.map { if (it.id == chatId) it.copy(unreadCount = 0) else it }
@@ -210,10 +233,49 @@ class ChatRepository(
     }
 
     suspend fun sendMessage(chatId: Long, text: String): Result<Unit> {
+        val trimmed = text.trim()
+        if (trimmed.isEmpty()) return Result.success(Unit)
+        val tempId = nextTempId.getAndDecrement()
+        val chat = _chats.value.firstOrNull { it.id == chatId }
+        val optimistic = MessageItem(
+            id = tempId,
+            guid = "local-$tempId",
+            chatId = chatId,
+            chatGuid = chat?.guid,
+            text = trimmed,
+            date = System.currentTimeMillis(),
+            isFromMe = true,
+            senderHandle = null,
+            senderName = "Me",
+            service = chat?.service ?: "iMessage",
+            isRead = false,
+            isDelivered = false,
+            error = 0,
+            attachments = emptyList(),
+            sendState = "sending",
+        )
+        _messagesByChat.update { current ->
+            val existing = current[chatId].orEmpty()
+            current + (chatId to sortMessages(existing + optimistic))
+        }
         val cfg = _config.value
-        return api.sendText(cfg, chatId, text).onFailure { e ->
+        return api.sendText(cfg, chatId, trimmed).onFailure { e ->
+            _messagesByChat.update { current ->
+                val existing = current[chatId] ?: return@update current
+                current + (chatId to existing.map {
+                    if (it.id == tempId) it.copy(sendState = "failed", error = 1) else it
+                })
+            }
             _error.value = e.message ?: "Send failed"
         }
+    }
+
+    suspend fun retryMessage(chatId: Long, tempId: Long, text: String): Result<Unit> {
+        _messagesByChat.update { current ->
+            val existing = current[chatId] ?: return@update current
+            current + (chatId to existing.filterNot { it.id == tempId })
+        }
+        return sendMessage(chatId, text)
     }
 
     suspend fun sendNewMessage(handle: String, text: String): Result<Unit> {

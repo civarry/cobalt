@@ -43,6 +43,7 @@ data class MessageItem(
     val error: Int,
     val attachments: List<AttachmentItem>,
     val reactions: List<ReactionItem> = emptyList(),
+    val sendState: String = "",
 )
 
 data class ChatSummary(

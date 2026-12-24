@@ -198,6 +198,9 @@ class MainActivity : ComponentActivity() {
                                             app.repository.loadMessages(chat.id, before = beforeId)
                                         },
                                         onSendText = { text -> app.repository.sendMessage(chat.id, text) },
+                                        onRetryMessage = { tempId, text ->
+                                            app.repository.retryMessage(chat.id, tempId, text)
+                                        },
                                         onSendAttachment = { filename, mime, b64, caption ->
                                             app.repository.sendAttachment(chat.id, filename, mime, b64, caption)
                                         },
