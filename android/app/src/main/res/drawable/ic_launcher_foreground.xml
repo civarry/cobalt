@@ -1,0 +1,31 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="1024"
+    android:viewportHeight="1024">
+    <group
+        android:pivotX="512"
+        android:pivotY="512"
+        android:scaleX="0.78"
+        android:scaleY="0.78">
+        <!-- Rear bubble -->
+        <path
+            android:fillColor="#B8D4FF"
+            android:fillAlpha="0.88"
+            android:pathData="M446,254h236c70,0 126,56 126,126v92c0,70 -56,126 -126,126h-12v58c0,16 -19,25 -31,15l-86,-73H446c-70,0 -126,-56 -126,-126v-92c0,-70 56,-126 126,-126z" />
+        <!-- Front bubble -->
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M342,364h258c74,0 134,60 134,134v98c0,74 -60,134 -134,134H422l-98,84c-13,11 -34,2 -34,-16v-76c-49,-18 -82,-66 -82,-122v-102c0,-74 60,-134 134,-134z" />
+        <!-- Bridge link -->
+        <path
+            android:fillColor="#256EFF"
+            android:pathData="M386,537h170c5.5,0 10,4.5 10,10s-4.5,10 -10,10H386c-5.5,0 -10,-4.5 -10,-10s4.5,-10 10,-10z" />
+        <path
+            android:fillColor="#2A75FF"
+            android:pathData="M386,517a30,30 0 1,0 0,60a30,30 0 1,0 0,-60z" />
+        <path
+            android:fillColor="#103EA6"
+            android:pathData="M556,517a30,30 0 1,0 0,60a30,30 0 1,0 0,-60z" />
+    </group>
+</vector>

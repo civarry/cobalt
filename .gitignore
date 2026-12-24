@@ -1,0 +1,16 @@
+# Generated / local artifacts
+.DS_Store
+*.log
+*.apk
+*.aab
+
+# Android / Gradle
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/.idea/
+*.iml
+
+# macOS app build output
+mac-app/build/

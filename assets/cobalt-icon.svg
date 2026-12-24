@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <!-- Deep modern cobalt gradient background -->
+    <linearGradient id="bgGrad" x1="160" y1="80" x2="864" y2="944" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#4A9BFF"/>
+      <stop offset="48%" stop-color="#1A63FF"/>
+      <stop offset="100%" stop-color="#0B2E8A"/>
+    </linearGradient>
+
+    <!-- Subtle top sheen -->
+    <radialGradient id="topGlow" cx="50%" cy="14%" r="65%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+    </radialGradient>
+
+    <!-- Crisp white front bubble gradient -->
+    <linearGradient id="frontBubble" x1="250" y1="260" x2="720" y2="740" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#EAF1FF"/>
+    </linearGradient>
+
+    <!-- Translucent rear bridge bubble -->
+    <linearGradient id="backBubble" x1="420" y1="220" x2="820" y2="620" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#CFE2FF" stop-opacity="0.92"/>
+      <stop offset="100%" stop-color="#8CB8FF" stop-opacity="0.72"/>
+    </linearGradient>
+
+    <filter id="bubbleShadow" x="-15%" y="-15%" width="130%" height="140%">
+      <feDropShadow dx="0" dy="18" stdDeviation="24" flood-color="#06194F" flood-opacity="0.34"/>
+    </filter>
+  </defs>
+
+  <!-- macOS-style rounded square icon plate -->
+  <rect x="64" y="64" width="896" height="896" rx="204" fill="url(#bgGrad)"/>
+  <rect x="64" y="64" width="896" height="896" rx="204" fill="url(#topGlow)"/>
+  <rect x="68" y="68" width="888" height="888" rx="200" fill="none" stroke="#FFFFFF" stroke-opacity="0.22" stroke-width="6"/>
+
+  <!-- Rear bubble (Mac side) -->
+  <path
+    d="M446 254h236c70 0 126 56 126 126v92c0 70-56 126-126 126h-12v58c0 16-19 25-31 15l-86-73H446c-70 0-126-56-126-126v-92c0-70 56-126 126-126z"
+    fill="url(#backBubble)"
+  />
+
+  <!-- Front bubble (Android side, crisp white with soft shadow) -->
+  <g filter="url(#bubbleShadow)">
+    <path
+      d="M342 364h258c74 0 134 60 134 134v98c0 74-60 134-134 134H422l-98 84c-13 11-34 2-34-16v-76c-49-18-82-66-82-122v-102c0-74 60-134 134-134z"
+      fill="url(#frontBubble)"
+    />
+  </g>
+
+  <!-- Subtle bridge nodes inside the front bubble representing Mac <-> Android link -->
+  <linearGradient id="linkGrad" x1="358" y1="547" x2="584" y2="547" gradientUnits="userSpaceOnUse">
+    <stop offset="0%" stop-color="#3B82FF"/>
+    <stop offset="100%" stop-color="#103EA6"/>
+  </linearGradient>
+  <rect x="386" y="537" width="170" height="20" rx="10" fill="url(#linkGrad)"/>
+  <circle cx="386" cy="547" r="30" fill="#2A75FF"/>
+  <circle cx="556" cy="547" r="30" fill="#103EA6"/>
+</svg>

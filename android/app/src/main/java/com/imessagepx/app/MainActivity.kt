@@ -1,0 +1,273 @@
+package com.imessagepx.app
+
+import android.Manifest
+import android.content.Intent
+import android.os.Build
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import com.imessagepx.app.service.SyncService
+import com.imessagepx.app.ui.ChatListScreen
+import com.imessagepx.app.ui.ImageLightbox
+import com.imessagepx.app.ui.InfoSheet
+import com.imessagepx.app.ui.NewChatSheet
+import com.imessagepx.app.ui.SetupScreen
+import com.imessagepx.app.ui.ThreadScreen
+import com.imessagepx.app.ui.theme.IMessagePXTheme
+
+private sealed class AppRoute(val depth: Int) {
+    data object Setup : AppRoute(0)
+    data object ChatList : AppRoute(1)
+    data class Thread(val chatId: Long) : AppRoute(2)
+    data class Info(val chatId: Long) : AppRoute(3)
+}
+
+class MainActivity : ComponentActivity() {
+    private val notifPermission = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { }
+
+    private var pendingChatId by mutableStateOf<Long?>(null)
+    private var pendingPair by mutableStateOf<Pair<String, String>?>(null)
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            notifPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+
+        handleIntent(intent)
+        val app = application as App
+
+        setContent {
+            IMessagePXTheme {
+                val config by app.repository.config.collectAsState()
+                val connected by app.repository.connected.collectAsState()
+                val chats by app.repository.chats.collectAsState()
+                val contacts by app.repository.contacts.collectAsState()
+                val messagesByChat by app.repository.messagesByChat.collectAsState()
+                val hasMoreByChat by app.repository.hasMoreByChat.collectAsState()
+                val error by app.repository.error.collectAsState()
+                val compatHint by app.repository.compatibilityHint.collectAsState()
+
+                var showSettings by remember { mutableStateOf(false) }
+                var activeChatId by remember { mutableStateOf<Long?>(null) }
+                var showInfo by remember { mutableStateOf(false) }
+                var showNewChat by remember { mutableStateOf(false) }
+                var lightboxImageUrl by remember { mutableStateOf<String?>(null) }
+
+                LaunchedEffect(config.isConfigured) {
+                    if (config.isConfigured) {
+                        SyncService.start(this@MainActivity)
+                        app.repository.refreshChats()
+                    }
+                }
+
+                LaunchedEffect(pendingPair) {
+                    val pair = pendingPair ?: return@LaunchedEffect
+                    val (url, token) = pair
+                    pendingPair = null
+                    app.settings.save(url, token)
+                    showSettings = false
+                }
+
+                LaunchedEffect(pendingChatId) {
+                    val target = pendingChatId
+                    if (target != null && target > 0L) {
+                        activeChatId = target
+                        showInfo = false
+                        pendingChatId = null
+                    }
+                }
+
+                LaunchedEffect(activeChatId) {
+                    app.repository.activeChatId = activeChatId
+                    val cid = activeChatId
+                    if (cid != null) {
+                        SyncService.cancelChatNotification(this@MainActivity, cid)
+                        app.repository.loadMessages(cid)
+                        app.repository.markChatRead(cid)
+                    }
+                }
+
+                val route: AppRoute = when {
+                    !config.isConfigured || showSettings -> AppRoute.Setup
+                    activeChatId != null && showInfo -> AppRoute.Info(activeChatId!!)
+                    activeChatId != null -> AppRoute.Thread(activeChatId!!)
+                    else -> AppRoute.ChatList
+                }
+
+                Box(modifier = Modifier.fillMaxSize()) {
+                    AnimatedContent(
+                        targetState = route,
+                        transitionSpec = {
+                            val forward = targetState.depth >= initialState.depth
+                            val enter = if (forward) {
+                                slideInHorizontally(
+                                    animationSpec = tween(250, easing = FastOutSlowInEasing),
+                                    initialOffsetX = { it },
+                                ) + fadeIn(tween(180))
+                            } else {
+                                slideInHorizontally(
+                                    animationSpec = tween(220, easing = FastOutSlowInEasing),
+                                    initialOffsetX = { -it / 4 },
+                                ) + fadeIn(tween(160))
+                            }
+                            val exit = if (forward) {
+                                slideOutHorizontally(
+                                    animationSpec = tween(220, easing = FastOutSlowInEasing),
+                                    targetOffsetX = { -it / 4 },
+                                ) + fadeOut(tween(140))
+                            } else {
+                                slideOutHorizontally(
+                                    animationSpec = tween(220, easing = FastOutSlowInEasing),
+                                    targetOffsetX = { it },
+                                ) + fadeOut(tween(140))
+                            }
+                            enter togetherWith exit
+                        },
+                        label = "appRoute",
+                    ) { current ->
+                        when (current) {
+                            AppRoute.Setup -> {
+                                SetupScreen(
+                                    initialConfig = config,
+                                    api = app.repository.api,
+                                    canCancel = config.isConfigured,
+                                    onSaved = { url, token ->
+                                        app.settings.save(url, token)
+                                        showSettings = false
+                                    },
+                                    onCancel = { showSettings = false },
+                                )
+                            }
+                            AppRoute.ChatList -> {
+                                ChatListScreen(
+                                    chats = chats,
+                                    connected = connected,
+                                    error = compatHint ?: error,
+                                    onOpenChat = {
+                                        activeChatId = it.id
+                                        showInfo = false
+                                    },
+                                    onRefresh = { search -> app.repository.refreshChats(search) },
+                                    onOpenSettings = { showSettings = true },
+                                    onNewChat = { showNewChat = true },
+                                )
+                            }
+                            is AppRoute.Thread -> {
+                                val chat = chats.firstOrNull { it.id == current.chatId }
+                                if (chat != null) {
+                                    BackHandler {
+                                        if (lightboxImageUrl != null) {
+                                            lightboxImageUrl = null
+                                        } else {
+                                            activeChatId = null
+                                        }
+                                    }
+                                    ThreadScreen(
+                                        chat = chat,
+                                        messages = messagesByChat[chat.id].orEmpty(),
+                                        hasMore = hasMoreByChat[chat.id] ?: false,
+                                        config = config,
+                                        api = app.repository.api,
+                                        onBack = { activeChatId = null },
+                                        onOpenInfo = { showInfo = true },
+                                        onOpenImage = { lightboxImageUrl = it },
+                                        onLoadOlder = { beforeId ->
+                                            app.repository.loadMessages(chat.id, before = beforeId)
+                                        },
+                                        onSendText = { text -> app.repository.sendMessage(chat.id, text) },
+                                        onSendAttachment = { filename, mime, b64, caption ->
+                                            app.repository.sendAttachment(chat.id, filename, mime, b64, caption)
+                                        },
+                                    )
+                                }
+                            }
+                            is AppRoute.Info -> {
+                                val chat = chats.firstOrNull { it.id == current.chatId }
+                                if (chat != null) {
+                                    BackHandler {
+                                        if (lightboxImageUrl != null) {
+                                            lightboxImageUrl = null
+                                        } else {
+                                            showInfo = false
+                                        }
+                                    }
+                                    InfoSheet(
+                                        chat = chat,
+                                        messages = messagesByChat[chat.id].orEmpty(),
+                                        config = config,
+                                        api = app.repository.api,
+                                        onBack = { showInfo = false },
+                                        onOpenImage = { lightboxImageUrl = it },
+                                        onSaveAlias = { handle, name ->
+                                            app.repository.saveContactAlias(handle, name)
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    ImageLightbox(
+                        imageUrl = lightboxImageUrl,
+                        onDismiss = { lightboxImageUrl = null },
+                    )
+
+                    if (showNewChat) {
+                        NewChatSheet(
+                            contacts = contacts,
+                            onDismiss = { showNewChat = false },
+                            onSaveAlias = { handle, name -> app.repository.saveContactAlias(handle, name) },
+                            onSend = { handle, text -> app.repository.sendNewMessage(handle, text) },
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleIntent(intent)
+    }
+
+    private fun handleIntent(intent: Intent?) {
+        val data = intent?.data
+        if (data != null && data.scheme == "cobalt" && data.host == "pair") {
+            val url = data.getQueryParameter("url")?.trim()?.trimEnd('/')
+            val token = data.getQueryParameter("token")?.trim()
+            if (!url.isNullOrBlank() && !token.isNullOrBlank() &&
+                (url.startsWith("http://") || url.startsWith("https://"))
+            ) {
+                pendingPair = url to token
+                return
+            }
+        }
+        val chatId = intent?.getLongExtra(SyncService.EXTRA_CHAT_ID, -1L) ?: -1L
+        if (chatId > 0L) {
+            pendingChatId = chatId
+        }
+    }
+}

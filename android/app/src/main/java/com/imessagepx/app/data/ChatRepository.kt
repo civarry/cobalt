@@ -1,0 +1,240 @@
+package com.imessagepx.app.data
+
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+class ChatRepository(
+    val settings: SettingsStore,
+    val api: BridgeApi = BridgeApi(),
+    private val cache: LocalCache? = null,
+) {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    private val _config = MutableStateFlow(BridgeConfig())
+    val config: StateFlow<BridgeConfig> = _config.asStateFlow()
+
+    private val _connected = MutableStateFlow(false)
+    val connected: StateFlow<Boolean> = _connected.asStateFlow()
+
+    private val _chats = MutableStateFlow<List<ChatSummary>>(emptyList())
+    val chats: StateFlow<List<ChatSummary>> = _chats.asStateFlow()
+
+    private val _contacts = MutableStateFlow<List<ContactEntry>>(emptyList())
+    val contacts: StateFlow<List<ContactEntry>> = _contacts.asStateFlow()
+
+    private val _messagesByChat = MutableStateFlow<Map<Long, List<MessageItem>>>(emptyMap())
+    val messagesByChat: StateFlow<Map<Long, List<MessageItem>>> = _messagesByChat.asStateFlow()
+
+    private val _hasMoreByChat = MutableStateFlow<Map<Long, Boolean>>(emptyMap())
+    val hasMoreByChat: StateFlow<Map<Long, Boolean>> = _hasMoreByChat.asStateFlow()
+
+    private val _error = MutableStateFlow<String?>(null)
+    val error: StateFlow<String?> = _error.asStateFlow()
+
+    private val _compatibilityHint = MutableStateFlow<String?>(null)
+    val compatibilityHint: StateFlow<String?> = _compatibilityHint.asStateFlow()
+
+    private val _incomingNotifications = MutableSharedFlow<Pair<ChatSummary?, MessageItem>>(extraBufferCapacity = 32)
+    val incomingNotifications: SharedFlow<Pair<ChatSummary?, MessageItem>> = _incomingNotifications.asSharedFlow()
+
+    @Volatile
+    var activeChatId: Long? = null
+
+    init {
+        cache?.let { c ->
+            val cachedChats = c.loadChats()
+            if (cachedChats.isNotEmpty()) _chats.value = cachedChats
+            val cachedContacts = c.loadContacts()
+            if (cachedContacts.isNotEmpty()) _contacts.value = cachedContacts
+        }
+        scope.launch {
+            settings.configFlow.collect { cfg ->
+                _config.value = cfg
+                if (cfg.isConfigured) {
+                    checkCompatibility(cfg)
+                    refreshChats()
+                    loadContacts()
+                }
+            }
+        }
+    }
+
+    fun setConnectionState(isConnected: Boolean) {
+        _connected.value = isConnected
+    }
+
+    fun clearError() {
+        _error.value = null
+    }
+
+    fun handleSocketEvent(event: SocketEvent) {
+        when (event) {
+            is SocketEvent.Connected -> {
+                _connected.value = true
+                scope.launch { refreshChats() }
+            }
+            is SocketEvent.Disconnected -> {
+                _connected.value = false
+            }
+            is SocketEvent.NewMessage -> {
+                val msg = event.message
+                _messagesByChat.update { current ->
+                    val existing = current[msg.chatId] ?: return@update current
+                    if (existing.any { it.id == msg.id }) current
+                    else current + (msg.chatId to (existing + msg).sortedBy { it.id })
+                }
+                if (!msg.isFromMe && msg.chatId != activeChatId) {
+                    val chat = _chats.value.firstOrNull { it.id == msg.chatId }
+                    _incomingNotifications.tryEmit(chat to msg)
+                }
+                scope.launch { refreshChats() }
+            }
+            is SocketEvent.ChatUpdated -> {
+                _chats.update { current ->
+                    val updated = current.filterNot { it.id == event.chat.id } + event.chat
+                    updated.sortedByDescending { it.lastMessageDate }
+                }
+            }
+            is SocketEvent.ReactionsUpdated -> {
+                if (activeChatId == event.chatId) {
+                    scope.launch { loadMessages(event.chatId) }
+                }
+            }
+        }
+    }
+
+    private suspend fun checkCompatibility(cfg: BridgeConfig) {
+        api.checkStatus(cfg).onSuccess { st ->
+            _compatibilityHint.value = when {
+                st.minAndroidApiVersion > BridgeApi.API_VERSION ->
+                    "Update Cobalt on your phone to match your Mac."
+                st.apiVersion < BridgeApi.API_VERSION ->
+                    "Update Cobalt on your Mac for the latest features."
+                else -> null
+            }
+        }
+    }
+
+    suspend fun refreshChats(search: String = ""): Boolean {
+        val cfg = _config.value
+        if (!cfg.isConfigured) return false
+        return api.getChats(cfg, search).fold(
+            onSuccess = { list ->
+                _chats.value = list
+                if (search.isBlank()) cache?.saveChats(list)
+                _error.value = null
+                true
+            },
+            onFailure = { e ->
+                _error.value = e.message ?: "Could not load conversations"
+                false
+            }
+        )
+    }
+
+    suspend fun loadMessages(chatId: Long, before: Long = 0): Boolean {
+        if (before == 0L && _messagesByChat.value[chatId].isNullOrEmpty()) {
+            val cached = cache?.loadMessages(chatId).orEmpty()
+            if (cached.isNotEmpty()) {
+                _messagesByChat.update { it + (chatId to cached) }
+            }
+        }
+        val cfg = _config.value
+        if (!cfg.isConfigured) return false
+        return api.getMessages(cfg, chatId, limit = 60, before = before).fold(
+            onSuccess = { (items, hasMore) ->
+                var updatedList: List<MessageItem> = items
+                _messagesByChat.update { current ->
+                    val merged = if (before > 0) {
+                        val existing = current[chatId].orEmpty()
+                        (items + existing).distinctBy { it.id }.sortedBy { it.id }
+                    } else {
+                        items
+                    }
+                    updatedList = merged
+                    current + (chatId to merged)
+                }
+                if (before == 0L) cache?.saveMessages(chatId, updatedList)
+                _hasMoreByChat.update { it + (chatId to hasMore) }
+                _error.value = null
+                true
+            },
+            onFailure = { e ->
+                _error.value = e.message ?: "Could not load messages"
+                false
+            }
+        )
+    }
+
+    suspend fun markChatRead(chatId: Long) {
+        val lastMsgId = _chats.value.firstOrNull { it.id == chatId }?.lastMessageId
+            ?: _messagesByChat.value[chatId]?.lastOrNull()?.id
+            ?: 0L
+        _chats.update { list ->
+            list.map { if (it.id == chatId) it.copy(unreadCount = 0) else it }
+        }
+        val cfg = _config.value
+        if (cfg.isConfigured) {
+            api.markChatRead(cfg, chatId, lastMsgId)
+        }
+    }
+
+    suspend fun loadContacts(): Boolean {
+        val cfg = _config.value
+        if (!cfg.isConfigured) return false
+        return api.getContacts(cfg).fold(
+            onSuccess = {
+                _contacts.value = it
+                cache?.saveContacts(it)
+                true
+            },
+            onFailure = { false }
+        )
+    }
+
+    suspend fun saveContactAlias(handle: String, name: String): Result<Unit> {
+        val cfg = _config.value
+        return api.saveContactAlias(cfg, handle, name).onSuccess {
+            loadContacts()
+            refreshChats()
+        }
+    }
+
+    suspend fun sendMessage(chatId: Long, text: String): Result<Unit> {
+        val cfg = _config.value
+        return api.sendText(cfg, chatId, text).onFailure { e ->
+            _error.value = e.message ?: "Send failed"
+        }
+    }
+
+    suspend fun sendNewMessage(handle: String, text: String): Result<Unit> {
+        val cfg = _config.value
+        return api.sendToHandle(cfg, handle, text).onSuccess {
+            refreshChats()
+        }.onFailure { e ->
+            _error.value = e.message ?: "Send failed"
+        }
+    }
+
+    suspend fun sendAttachment(
+        chatId: Long,
+        filename: String,
+        mimeType: String,
+        dataBase64: String,
+        caption: String,
+    ): Result<Unit> {
+        val cfg = _config.value
+        return api.sendAttachment(cfg, chatId, filename, mimeType, dataBase64, caption).onFailure { e ->
+            _error.value = e.message ?: "Attachment upload failed"
+        }
+    }
+}
