@@ -1,50 +1,43 @@
 # Cobalt
 
-Use Apple Messages on your Android phone through your own Mac, privately over Tailscale.
+Your Mac's iMessage and SMS conversations on Android, privately over Tailscale.
 
-- **Single native Mac app (`Cobalt.app`):** Built entirely in Swift with the bridge server compiled right inside the app. **No Node.js, no npm, no terminal commands.**
-- **Native Android app (`Cobalt`):** Kotlin + Jetpack Compose + Material 3 app with iMessage-style slide transitions, overlapping group avatars, grouped bubble tails, outgoing blue gradient, tap-to-reveal timestamps, Delivered/Read status, Group Info and Contact Info sheets, shared photos grid, full-screen image lightbox, live sync notifications with inline reply, and `cobalt://pair` deep-link pairing.
-- **No macOS SIP changes required.**
+No cloud relays, no Firebase, no Node.js setup, and no macOS SIP changes required.
 
-## Setup (for Anyone)
+| Setup | Connected |
+| --- | --- |
+| ![Cobalt macOS Setup](docs/screenshots/mac-setup.png) | ![Cobalt macOS Connected](docs/screenshots/mac-connected.png) |
 
-### 1. Set up Tailscale (Private & Secure)
+## What it does
 
-Cobalt never opens router ports or exposes your messages to local Wi-Fi or the public internet.
+- **Native macOS menu bar app (`Cobalt.app`):** Built in Swift with the bridge server compiled in. Reads `chat.db` and Apple Contacts in read-only mode, sends messages and attachments through AppleScript, and transcodes HEIC/TIFF images to JPEG.
+- **Native Android app (`Cobalt`):** Built in Kotlin and Jetpack Compose with blue/green bubbles, group avatars, unread indicators, live read/delivery/edit sync, incoming tapback reactions, local caching, server-side search, FaceTime web link support, contact editing synced to Apple Contacts, and a one-tap in-app updater.
+- **Private by default:** Binds only to `127.0.0.1` and your Tailscale IPv4 address (never `0.0.0.0` or local Wi-Fi), protected by a 48-character random bearer token stored locally at `~/.cobalt/config.json` (`0600`).
 
-1. **On your Mac:** Install Tailscale from [tailscale.com/download/mac](https://tailscale.com/download/mac), open it, and sign in.
-2. **On your Android phone:** Install Tailscale from the Google Play Store, sign in with the **exact same account**, and turn it on.
+## Quick start
 
-### 2. Open `Cobalt.app`
+1. **Install Tailscale** on your [Mac](https://tailscale.com/download/mac) and [Android phone](https://tailscale.com/download/android), sign in with the same account, and turn it on.
+2. **Open `Cobalt.app`** on your Mac and enable **Full Disk Access** when prompted.
+3. **Scan Step 1** with your phone camera to install `cobalt.apk` directly from your Mac.
+4. **Scan Step 2** inside the Cobalt Android app to pair and start syncing.
 
-1. Move `Cobalt.app` into `/Applications/` and open it.
-2. If prompted, click **Open Settings** and enable **Full Disk Access** for **Cobalt**, then click **Refresh**.
-3. Click **Tailscale Guide** anytime if Tailscale is not connected yet.
+## Requirements and limits
 
-### 3. Scan & Pair
+- **Mac:** macOS 13+ with Messages.app signed in and kept awake for live sync.
+- **Not supported (by design):** Deleting/unsending messages on the Mac, sending native tapback reactions, and typing indicators. Cobalt avoids disabling SIP or writing directly to `chat.db`.
 
-1. Scan the **Step 1 QR code** with your Android camera to download and install `cobalt.apk` directly from your Mac over Tailscale.
-2. Open **Cobalt** on Android, tap **Scan QR Code**, and scan the **Step 2 QR code** to connect automatically.
-3. On your first send from Android, allow macOS to let **Cobalt** control **Messages.app**.
-
-## Requirements & Limitations
-
-- **Mac:** macOS 13+ with **Messages.app** signed in to your Apple ID.
-- **Phone number vs Apple ID:** Without an iPhone SIM registered, messaging uses your **Apple ID email**. Regular SMS/RCS stays on your Android phone.
-- **Always-on Mac:** Your Mac must be awake and online for real-time sync and sending.
-
-## Build from Source
+## Build from source
 
 ```bash
-# 1. Build the Android APK
-cd android && gradle assembleDebug && cd ..
+# Build the Android release APK
+cd android && gradle assembleRelease && cd ..
 
-# 2. Build and install standalone Cobalt.app (bundles built-in Swift bridge + cobalt.apk)
-./mac-app/build-app.sh --install
+# Build Cobalt.app (bundles the Swift bridge and APK)
+./mac-app/build-app.sh
 ```
 
-## Security Architecture
+## Legal
 
-- **Tailscale-only binding:** Cobalt binds only to `127.0.0.1` and your Tailscale IPv4 address (never `0.0.0.0` / LAN).
-- **Bearer token auth:** Every message, attachment, and WebSocket endpoint requires the 48-character random token stored in `~/.cobalt/config.json` (mode `0600`).
-- **Safe attachments & AppleScript:** Attachment paths are validated inside `~/Library/Messages/Attachments`. Outgoing sends use `on run argv` and `(POSIX file ...) as alias` from a non-hidden temp folder (`0644`).
+Released under the [MIT License](LICENSE). By using Cobalt, you agree to the [Terms and Disclaimer](TERMS.md).
+
+Cobalt is an independent open-source project and is not affiliated with Apple Inc., Google LLC, or Tailscale Inc.
