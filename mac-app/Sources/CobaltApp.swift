@@ -436,6 +436,83 @@ private struct V2WindowOcclusionReader: NSViewRepresentable {
     }
 }
 
+private func makeCobaltMarkImage(size pointSize: CGFloat, color: NSColor, isTemplate: Bool) -> NSImage {
+    let size = NSSize(width: pointSize, height: pointSize)
+    let image = NSImage(size: size, flipped: true) { rect in
+        guard let ctx = NSGraphicsContext.current?.cgContext else { return false }
+
+        // Scale the Cobalt bubble artwork (x: 200..816, y: 246..820) cleanly with slight padding
+        let scale = (rect.width * (16.0 / 18.0)) / 616.0
+        let offsetX = (rect.width - 616.0 * scale) / 2.0 - 200.0 * scale
+        let offsetY = (rect.height - 574.0 * scale) / 2.0 - 246.0 * scale
+
+        ctx.saveGState()
+        ctx.translateBy(x: offsetX, y: offsetY)
+        ctx.scaleBy(x: scale, y: scale)
+
+        ctx.beginTransparencyLayer(auxiliaryInfo: nil)
+        color.setFill()
+
+        // Rear bubble
+        let backPath = NSBezierPath(
+            roundedRect: NSRect(x: 416, y: 254, width: 392, height: 344),
+            xRadius: 126,
+            yRadius: 126
+        )
+        backPath.fill()
+        let backTail = NSBezierPath()
+        backTail.move(to: NSPoint(x: 796, y: 556))
+        backTail.line(to: NSPoint(x: 796, y: 656))
+        backTail.line(to: NSPoint(x: 682, y: 576))
+        backTail.close()
+        backTail.fill()
+
+        // Separation gap around front bubble
+        ctx.setBlendMode(.clear)
+        let frontGap = NSBezierPath(
+            roundedRect: NSRect(x: 182, y: 338, width: 578, height: 418),
+            xRadius: 158,
+            yRadius: 158
+        )
+        frontGap.fill()
+
+        // Front bubble
+        ctx.setBlendMode(.normal)
+        color.setFill()
+        let frontPath = NSBezierPath(
+            roundedRect: NSRect(x: 208, y: 364, width: 526, height: 366),
+            xRadius: 134,
+            yRadius: 134
+        )
+        frontPath.fill()
+        let frontTail = NSBezierPath()
+        frontTail.move(to: NSPoint(x: 290, y: 688))
+        frontTail.line(to: NSPoint(x: 290, y: 806))
+        frontTail.line(to: NSPoint(x: 432, y: 716))
+        frontTail.close()
+        frontTail.fill()
+
+        // Signature two-node bridge link cutout inside the front bubble
+        ctx.setBlendMode(.clear)
+        let bar = NSBezierPath(
+            roundedRect: NSRect(x: 386, y: 524, width: 170, height: 46),
+            xRadius: 23,
+            yRadius: 23
+        )
+        bar.fill()
+        let leftNode = NSBezierPath(ovalIn: NSRect(x: 332, y: 493, width: 108, height: 108))
+        leftNode.fill()
+        let rightNode = NSBezierPath(ovalIn: NSRect(x: 502, y: 493, width: 108, height: 108))
+        rightNode.fill()
+
+        ctx.endTransparencyLayer()
+        ctx.restoreGState()
+        return true
+    }
+    image.isTemplate = isTemplate
+    return image
+}
+
 private struct V2ConnectedIllustration: View {
     let isConnected: Bool
     let isWindowVisible: Bool
@@ -486,7 +563,8 @@ private struct V2ConnectedIllustration: View {
                 RoundedRectangle(cornerRadius: 8, style: .continuous)
                     .stroke(Color.white, lineWidth: 2.5)
                     .frame(width: 96, height: 64)
-                chatBubbleGlyph(width: 44, height: 28)
+                Image(nsImage: makeCobaltMarkImage(size: 42, color: .white, isTemplate: false))
+                    .frame(width: 42, height: 42)
             }
             Capsule()
                 .fill(Color.white)
@@ -504,36 +582,11 @@ private struct V2ConnectedIllustration: View {
                 .fill(Color.white)
                 .frame(width: 4, height: 4)
                 .padding(.top, 9)
-            chatBubbleGlyph(width: 32, height: 22)
-                .padding(.top, 38)
+            Image(nsImage: makeCobaltMarkImage(size: 32, color: .white, isTemplate: false))
+                .frame(width: 32, height: 32)
+                .padding(.top, 35)
         }
         .frame(height: 102)
-    }
-
-    private func chatBubbleGlyph(width: CGFloat, height: CGFloat) -> some View {
-        Canvas { ctx, size in
-            let w = size.width
-            let h = size.height
-            let r: CGFloat = min(w, h) * 0.26
-            let tailH: CGFloat = h * 0.24
-            let bodyH = h - tailH
-            var path = Path()
-            path.move(to: CGPoint(x: r, y: 0))
-            path.addLine(to: CGPoint(x: w - r, y: 0))
-            path.addArc(center: CGPoint(x: w - r, y: r), radius: r, startAngle: .degrees(-90), endAngle: .degrees(0), clockwise: false)
-            path.addLine(to: CGPoint(x: w, y: bodyH - r))
-            path.addArc(center: CGPoint(x: w - r, y: bodyH - r), radius: r, startAngle: .degrees(0), endAngle: .degrees(90), clockwise: false)
-            path.addLine(to: CGPoint(x: w * 0.36, y: bodyH))
-            path.addLine(to: CGPoint(x: w * 0.18, y: h))
-            path.addLine(to: CGPoint(x: w * 0.20, y: bodyH))
-            path.addLine(to: CGPoint(x: r, y: bodyH))
-            path.addArc(center: CGPoint(x: r, y: bodyH - r), radius: r, startAngle: .degrees(90), endAngle: .degrees(180), clockwise: false)
-            path.addLine(to: CGPoint(x: 0, y: r))
-            path.addArc(center: CGPoint(x: r, y: r), radius: r, startAngle: .degrees(180), endAngle: .degrees(270), clockwise: false)
-            path.closeSubpath()
-            ctx.stroke(path, with: .color(.white), lineWidth: 2.5)
-        }
-        .frame(width: width, height: height)
     }
 
     private var connectorLine: some View {
@@ -984,91 +1037,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         controller.stop()
     }
 
-    private func makeMenuBarIcon() -> NSImage {
-        let size = NSSize(width: 18, height: 18)
-        let image = NSImage(size: size, flipped: true) { rect in
-            guard let ctx = NSGraphicsContext.current?.cgContext else { return false }
-
-            // Scale the SVG bubble artwork (x: 200..816, y: 246..820) cleanly into 18x18 with slight padding
-            let scale = 16.0 / 616.0
-            let offsetX = (rect.width - 616.0 * scale) / 2.0 - 200.0 * scale
-            let offsetY = (rect.height - 574.0 * scale) / 2.0 - 246.0 * scale
-
-            ctx.saveGState()
-            ctx.translateBy(x: offsetX, y: offsetY)
-            ctx.scaleBy(x: scale, y: scale)
-
-            // Begin a transparency layer so the cutout punches cleanly through the bubbles
-            ctx.beginTransparencyLayer(auxiliaryInfo: nil)
-
-            NSColor.black.setFill()
-
-            // Rear bubble (slightly separated silhouette)
-            let backPath = NSBezierPath(
-                roundedRect: NSRect(x: 416, y: 254, width: 392, height: 344),
-                xRadius: 126,
-                yRadius: 126
-            )
-            backPath.fill()
-            // Rear bubble tail
-            let backTail = NSBezierPath()
-            backTail.move(to: NSPoint(x: 796, y: 556))
-            backTail.line(to: NSPoint(x: 796, y: 656))
-            backTail.line(to: NSPoint(x: 682, y: 576))
-            backTail.close()
-            backTail.fill()
-
-            // Carve a crisp gap around the front bubble so both bubbles read distinctly
-            ctx.setBlendMode(.clear)
-            let frontGap = NSBezierPath(
-                roundedRect: NSRect(x: 182, y: 338, width: 578, height: 418),
-                xRadius: 158,
-                yRadius: 158
-            )
-            frontGap.fill()
-
-            // Front bubble (main Cobalt mark)
-            ctx.setBlendMode(.normal)
-            NSColor.black.setFill()
-            let frontPath = NSBezierPath(
-                roundedRect: NSRect(x: 208, y: 364, width: 526, height: 366),
-                xRadius: 134,
-                yRadius: 134
-            )
-            frontPath.fill()
-            // Front bubble tail (bottom-left)
-            let frontTail = NSBezierPath()
-            frontTail.move(to: NSPoint(x: 290, y: 688))
-            frontTail.line(to: NSPoint(x: 290, y: 806))
-            frontTail.line(to: NSPoint(x: 432, y: 716))
-            frontTail.close()
-            frontTail.fill()
-
-            // Punch out the signature bridge link nodes inside the front bubble
-            ctx.setBlendMode(.clear)
-            let bar = NSBezierPath(
-                roundedRect: NSRect(x: 386, y: 524, width: 170, height: 46),
-                xRadius: 23,
-                yRadius: 23
-            )
-            bar.fill()
-            let leftNode = NSBezierPath(ovalIn: NSRect(x: 332, y: 493, width: 108, height: 108))
-            leftNode.fill()
-            let rightNode = NSBezierPath(ovalIn: NSRect(x: 502, y: 493, width: 108, height: 108))
-            rightNode.fill()
-
-            ctx.endTransparencyLayer()
-            ctx.restoreGState()
-            return true
-        }
-        image.isTemplate = true
-        return image
-    }
-
     private func setupMenuBar() {
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         if let btn = item.button {
-            btn.image = makeMenuBarIcon()
+            btn.image = makeCobaltMarkImage(size: 18, color: .black, isTemplate: true)
             btn.image?.accessibilityDescription = "Cobalt"
         }
         let menu = NSMenu()
