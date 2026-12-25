@@ -79,6 +79,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -92,6 +93,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -194,6 +196,10 @@ fun ThreadScreen(
         messages.lastOrNull { it.isFromMe }?.id
     }
     val reversedMessages = remember(messages) { messages.asReversed() }
+    // Show jump-to-latest only after scrolling meaningfully above recent messages (~6+ bubbles up).
+    val showJumpToBottom by remember {
+        derivedStateOf { listState.firstVisibleItemIndex >= 6 }
+    }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -407,13 +413,16 @@ fun ThreadScreen(
             }
         }
     ) { padding ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding),
+        ) {
         LazyColumn(
             state = listState,
             reverseLayout = true,
             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding),
+            modifier = Modifier.fillMaxSize(),
         ) {
             itemsIndexed(reversedMessages, key = { _, msg -> msg.id }) { rIdx, msg ->
                 val idx = messages.lastIndex - rIdx
@@ -521,6 +530,45 @@ fun ThreadScreen(
                     }
                 }
             }
+        }
+
+        // Subtle iOS-style jump-to-latest button (only appears after scrolling meaningfully up)
+        AnimatedVisibility(
+            visible = showJumpToBottom,
+            enter = fadeIn(tween(160)) + scaleIn(initialScale = 0.85f, animationSpec = tween(160)),
+            exit = fadeOut(tween(120)) + scaleOut(targetScale = 0.85f, animationSpec = tween(120)),
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(end = 14.dp, bottom = 12.dp),
+        ) {
+            Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
+                shadowElevation = 4.dp,
+                tonalElevation = 2.dp,
+                modifier = Modifier
+                    .size(36.dp)
+                    .border(
+                        width = CobaltTokens.DividerThickness,
+                        color = MaterialTheme.colorScheme.outline.copy(alpha = 0.55f),
+                        shape = CircleShape,
+                    )
+                    .clip(CircleShape)
+                    .clickable {
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        scope.launch { listState.animateScrollToItem(0) }
+                    },
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Default.KeyboardArrowDown,
+                        contentDescription = "Jump to latest",
+                        tint = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+            }
+        }
         }
     }
 }
