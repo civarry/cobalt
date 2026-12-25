@@ -190,25 +190,10 @@ fun ThreadScreen(
         }
     }
 
-    LaunchedEffect(chat.id) {
-        if (messages.isNotEmpty()) {
-            listState.scrollToItem(messages.lastIndex)
-        }
-    }
-
-    LaunchedEffect(messages.size) {
-        if (messages.isNotEmpty()) {
-            val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
-            val nearBottom = lastVisible >= (messages.size - 4).coerceAtLeast(0)
-            if (nearBottom || messages.last().isFromMe && messages.last().sendState == "sending") {
-                listState.scrollToItem(messages.lastIndex)
-            }
-        }
-    }
-
     val lastOutgoingId = remember(messages) {
         messages.lastOrNull { it.isFromMe }?.id
     }
+    val reversedMessages = remember(messages) { messages.asReversed() }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -424,36 +409,14 @@ fun ThreadScreen(
     ) { padding ->
         LazyColumn(
             state = listState,
+            reverseLayout = true,
             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding),
         ) {
-            if (hasMore && messages.isNotEmpty()) {
-                item(key = "load_older") {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(bottom = 8.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        TextButton(
-                            enabled = !loadingOlder,
-                            onClick = {
-                                loadingOlder = true
-                                scope.launch {
-                                    onLoadOlder(messages.first().id)
-                                    loadingOlder = false
-                                }
-                            }
-                        ) {
-                            Text(if (loadingOlder) "Loading..." else "Load earlier messages")
-                        }
-                    }
-                }
-            }
-
-            itemsIndexed(messages, key = { _, msg -> msg.id }) { idx, msg ->
+            itemsIndexed(reversedMessages, key = { _, msg -> msg.id }) { rIdx, msg ->
+                val idx = messages.lastIndex - rIdx
                 val prev = messages.getOrNull(idx - 1)
                 val next = messages.getOrNull(idx + 1)
 
@@ -532,6 +495,30 @@ fun ThreadScreen(
                         },
                         onOpenImage = onOpenImage,
                     )
+                }
+            }
+
+            if (hasMore && messages.isNotEmpty()) {
+                item(key = "load_older") {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 8.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        TextButton(
+                            enabled = !loadingOlder,
+                            onClick = {
+                                loadingOlder = true
+                                scope.launch {
+                                    onLoadOlder(messages.first().id)
+                                    loadingOlder = false
+                                }
+                            }
+                        ) {
+                            Text(if (loadingOlder) "Loading..." else "Load earlier messages")
+                        }
+                    }
                 }
             }
         }

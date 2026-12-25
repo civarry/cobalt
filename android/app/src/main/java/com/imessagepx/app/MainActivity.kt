@@ -121,8 +121,12 @@ class MainActivity : ComponentActivity() {
                     val cid = activeChatId
                     if (cid != null) {
                         SyncService.cancelChatNotification(this@MainActivity, cid)
-                        app.repository.loadMessages(cid)
-                        app.repository.markChatRead(cid)
+                        // Let the 260ms slide animation complete before kicking off disk/network load.
+                        kotlinx.coroutines.delay(260)
+                        if (app.repository.activeChatId == cid) {
+                            app.repository.loadMessages(cid)
+                            app.repository.markChatRead(cid)
+                        }
                     }
                 }
 
@@ -141,23 +145,23 @@ class MainActivity : ComponentActivity() {
                             val forward = targetState.depth >= initialState.depth
                             val enter = if (forward) {
                                 slideInHorizontally(
-                                    animationSpec = tween(300, easing = iosEasing),
+                                    animationSpec = tween(260, easing = iosEasing),
                                     initialOffsetX = { it },
                                 )
                             } else {
                                 slideInHorizontally(
-                                    animationSpec = tween(280, easing = iosEasing),
+                                    animationSpec = tween(240, easing = iosEasing),
                                     initialOffsetX = { -it / 4 },
-                                ) + fadeIn(tween(220), initialAlpha = 0.85f)
+                                )
                             }
                             val exit = if (forward) {
                                 slideOutHorizontally(
-                                    animationSpec = tween(300, easing = iosEasing),
+                                    animationSpec = tween(260, easing = iosEasing),
                                     targetOffsetX = { -it / 4 },
-                                ) + fadeOut(tween(220), targetAlpha = 0.85f)
+                                )
                             } else {
                                 slideOutHorizontally(
-                                    animationSpec = tween(280, easing = iosEasing),
+                                    animationSpec = tween(240, easing = iosEasing),
                                     targetOffsetX = { it },
                                 )
                             }
