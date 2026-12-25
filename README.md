@@ -17,9 +17,10 @@ No cloud relays, no Firebase, no Node.js setup, and no macOS SIP changes require
 ## Quick start
 
 1. **Install Tailscale** on your [Mac](https://tailscale.com/download/mac) and [Android phone](https://tailscale.com/download/android), sign in with the same account, and turn it on.
-2. **Open `Cobalt.app`** on your Mac and enable **Full Disk Access** when prompted.
-3. **Scan Step 1** with your phone camera to install `cobalt.apk` directly from your Mac.
-4. **Scan Step 2** inside the Cobalt Android app to pair and start syncing.
+2. **Download `Cobalt-macOS.zip`** from [Releases](https://github.com/civarry/cobalt/releases), move `Cobalt.app` to `/Applications`, and clear Gatekeeper quarantine once (`xattr -cr /Applications/Cobalt.app`).
+3. **Open `Cobalt.app`** on your Mac and enable **Full Disk Access** when prompted.
+4. **Scan Step 1** with your phone camera to install `cobalt.apk` directly from your Mac.
+5. **Scan Step 2** inside the Cobalt Android app to pair and start syncing.
 
 ## Requirements and limits
 
