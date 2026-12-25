@@ -604,10 +604,92 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         controller.stop()
     }
 
+    private func makeMenuBarIcon() -> NSImage {
+        let size = NSSize(width: 18, height: 18)
+        let image = NSImage(size: size, flipped: true) { rect in
+            guard let ctx = NSGraphicsContext.current?.cgContext else { return false }
+
+            // Scale the SVG bubble artwork (x: 200..816, y: 246..820) cleanly into 18x18 with slight padding
+            let scale = 16.0 / 616.0
+            let offsetX = (rect.width - 616.0 * scale) / 2.0 - 200.0 * scale
+            let offsetY = (rect.height - 574.0 * scale) / 2.0 - 246.0 * scale
+
+            ctx.saveGState()
+            ctx.translateBy(x: offsetX, y: offsetY)
+            ctx.scaleBy(x: scale, y: scale)
+
+            // Begin a transparency layer so the cutout punches cleanly through the bubbles
+            ctx.beginTransparencyLayer(auxiliaryInfo: nil)
+
+            NSColor.black.setFill()
+
+            // Rear bubble (slightly separated silhouette)
+            let backPath = NSBezierPath(
+                roundedRect: NSRect(x: 416, y: 254, width: 392, height: 344),
+                xRadius: 126,
+                yRadius: 126
+            )
+            backPath.fill()
+            // Rear bubble tail
+            let backTail = NSBezierPath()
+            backTail.move(to: NSPoint(x: 796, y: 556))
+            backTail.line(to: NSPoint(x: 796, y: 656))
+            backTail.line(to: NSPoint(x: 682, y: 576))
+            backTail.close()
+            backTail.fill()
+
+            // Carve a crisp gap around the front bubble so both bubbles read distinctly
+            ctx.setBlendMode(.clear)
+            let frontGap = NSBezierPath(
+                roundedRect: NSRect(x: 182, y: 338, width: 578, height: 418),
+                xRadius: 158,
+                yRadius: 158
+            )
+            frontGap.fill()
+
+            // Front bubble (main Cobalt mark)
+            ctx.setBlendMode(.normal)
+            NSColor.black.setFill()
+            let frontPath = NSBezierPath(
+                roundedRect: NSRect(x: 208, y: 364, width: 526, height: 366),
+                xRadius: 134,
+                yRadius: 134
+            )
+            frontPath.fill()
+            // Front bubble tail (bottom-left)
+            let frontTail = NSBezierPath()
+            frontTail.move(to: NSPoint(x: 290, y: 688))
+            frontTail.line(to: NSPoint(x: 290, y: 806))
+            frontTail.line(to: NSPoint(x: 432, y: 716))
+            frontTail.close()
+            frontTail.fill()
+
+            // Punch out the signature bridge link nodes inside the front bubble
+            ctx.setBlendMode(.clear)
+            let bar = NSBezierPath(
+                roundedRect: NSRect(x: 386, y: 524, width: 170, height: 46),
+                xRadius: 23,
+                yRadius: 23
+            )
+            bar.fill()
+            let leftNode = NSBezierPath(ovalIn: NSRect(x: 332, y: 493, width: 108, height: 108))
+            leftNode.fill()
+            let rightNode = NSBezierPath(ovalIn: NSRect(x: 502, y: 493, width: 108, height: 108))
+            rightNode.fill()
+
+            ctx.endTransparencyLayer()
+            ctx.restoreGState()
+            return true
+        }
+        image.isTemplate = true
+        return image
+    }
+
     private func setupMenuBar() {
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         if let btn = item.button {
-            btn.image = NSImage(systemSymbolName: "bubble.left.and.bubble.right.fill", accessibilityDescription: "Cobalt")
+            btn.image = makeMenuBarIcon()
+            btn.image?.accessibilityDescription = "Cobalt"
         }
         let menu = NSMenu()
         menu.addItem(NSMenuItem(title: "Show Cobalt", action: #selector(showWindow), keyEquivalent: "o"))
