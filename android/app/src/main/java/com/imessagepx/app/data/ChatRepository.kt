@@ -93,7 +93,10 @@ class ChatRepository(
         when (event) {
             is SocketEvent.Connected -> {
                 _connected.value = true
-                scope.launch { refreshChats() }
+                scope.launch {
+                    checkCompatibility(_config.value)
+                    refreshChats()
+                }
             }
             is SocketEvent.Disconnected -> {
                 _connected.value = false
@@ -178,6 +181,9 @@ class ChatRepository(
     suspend fun refreshChats(search: String = ""): Boolean {
         val cfg = _config.value
         if (!cfg.isConfigured) return false
+        if (search.isBlank()) {
+            scope.launch { checkCompatibility(cfg) }
+        }
         return api.getChats(cfg, search).fold(
             onSuccess = { list ->
                 _chats.value = list
