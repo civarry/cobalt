@@ -385,6 +385,10 @@ private fun ChatRow(chat: ChatSummary, onClick: () -> Unit) {
     }
 }
 
+private val listTimeFmt = ThreadLocal.withInitial { SimpleDateFormat("h:mm a", Locale.getDefault()) }
+private val listDayFmt = ThreadLocal.withInitial { SimpleDateFormat("MMM d", Locale.getDefault()) }
+private val listYearFmt = ThreadLocal.withInitial { SimpleDateFormat("MM/dd/yy", Locale.getDefault()) }
+
 fun formatShortTime(epochMs: Long): String {
     if (epochMs <= 0L) return ""
     val now = Calendar.getInstance()
@@ -392,17 +396,17 @@ fun formatShortTime(epochMs: Long): String {
     return when {
         now.get(Calendar.YEAR) == then.get(Calendar.YEAR) &&
             now.get(Calendar.DAY_OF_YEAR) == then.get(Calendar.DAY_OF_YEAR) -> {
-            SimpleDateFormat("h:mm a", Locale.getDefault()).format(Date(epochMs))
+            listTimeFmt.get()?.format(Date(epochMs)).orEmpty()
         }
         now.get(Calendar.YEAR) == then.get(Calendar.YEAR) &&
             now.get(Calendar.DAY_OF_YEAR) - then.get(Calendar.DAY_OF_YEAR) == 1 -> {
             "Yesterday"
         }
         now.get(Calendar.YEAR) == then.get(Calendar.YEAR) -> {
-            SimpleDateFormat("MMM d", Locale.getDefault()).format(Date(epochMs))
+            listDayFmt.get()?.format(Date(epochMs)).orEmpty()
         }
         else -> {
-            SimpleDateFormat("MM/dd/yy", Locale.getDefault()).format(Date(epochMs))
+            listYearFmt.get()?.format(Date(epochMs)).orEmpty()
         }
     }
 }

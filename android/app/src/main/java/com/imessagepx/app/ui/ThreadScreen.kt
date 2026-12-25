@@ -989,9 +989,13 @@ private class IMessageTailShape(
     }
 }
 
+private val threadTimeFmt = ThreadLocal.withInitial { SimpleDateFormat("h:mm a", Locale.getDefault()) }
+private val threadDayFmt = ThreadLocal.withInitial { SimpleDateFormat("EEE, MMM d", Locale.getDefault()) }
+private val threadYearFmt = ThreadLocal.withInitial { SimpleDateFormat("MMM d, yyyy", Locale.getDefault()) }
+
 private fun formatBubbleTime(epochMs: Long): String {
     if (epochMs <= 0L) return ""
-    return SimpleDateFormat("h:mm a", Locale.getDefault()).format(Date(epochMs))
+    return threadTimeFmt.get()?.format(Date(epochMs)).orEmpty()
 }
 
 @Composable
@@ -1054,15 +1058,15 @@ private fun formatThreadHeader(epochMs: Long): String {
     if (epochMs <= 0L) return ""
     val now = Calendar.getInstance()
     val then = Calendar.getInstance().apply { timeInMillis = epochMs }
-    val timeStr = SimpleDateFormat("h:mm a", Locale.getDefault()).format(Date(epochMs))
+    val timeStr = threadTimeFmt.get()?.format(Date(epochMs)).orEmpty()
     return when {
         now.get(Calendar.YEAR) == then.get(Calendar.YEAR) &&
             now.get(Calendar.DAY_OF_YEAR) == then.get(Calendar.DAY_OF_YEAR) -> "Today $timeStr"
         now.get(Calendar.YEAR) == then.get(Calendar.YEAR) &&
             now.get(Calendar.DAY_OF_YEAR) - then.get(Calendar.DAY_OF_YEAR) == 1 -> "Yesterday $timeStr"
         now.get(Calendar.YEAR) == then.get(Calendar.YEAR) ->
-            "${SimpleDateFormat("EEE, MMM d", Locale.getDefault()).format(Date(epochMs))} at $timeStr"
+            "${threadDayFmt.get()?.format(Date(epochMs)).orEmpty()} at $timeStr"
         else ->
-            "${SimpleDateFormat("MMM d, yyyy", Locale.getDefault()).format(Date(epochMs))} at $timeStr"
+            "${threadYearFmt.get()?.format(Date(epochMs)).orEmpty()} at $timeStr"
     }
 }

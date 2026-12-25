@@ -199,15 +199,17 @@ class ChatRepository(
     }
 
     suspend fun loadMessages(chatId: Long, before: Long = 0): Boolean {
-        if (before == 0L && _messagesByChat.value[chatId].isNullOrEmpty()) {
-            val cached = cache?.loadMessages(chatId).orEmpty()
-            if (cached.isNotEmpty()) {
-                _messagesByChat.update { it + (chatId to cached) }
-            }
-        }
         val cfg = _config.value
         if (!cfg.isConfigured) return false
-        return api.getMessages(cfg, chatId, limit = 60, before = before).fold(
+        return kotlinx.coroutines.withContext(Dispatchers.IO) {
+            if (before == 0L && _messagesByChat.value[chatId].isNullOrEmpty()) {
+                val cached = cache?.loadMessages(chatId).orEmpty()
+                if (cached.isNotEmpty()) {
+                    _messagesByChat.update { it + (chatId to cached) }
+                }
+            }
+            api.getMessages(cfg, chatId, limit = 60, before = before)
+        }.fold(
             onSuccess = { (items, hasMore) ->
                 var updatedList: List<MessageItem> = items
                 _messagesByChat.update { current ->
