@@ -50,6 +50,11 @@ fi
 APK_SRC="$ROOT_DIR/android/app/build/outputs/apk/debug/app-debug.apk"
 if [ -f "$APK_SRC" ]; then
   cp "$APK_SRC" "$RESOURCES/cobalt.apk"
+  APK_CODE=$(awk -F'= ' '/versionCode = /{print $2; exit}' "$ROOT_DIR/android/app/build.gradle.kts" | tr -d '[:space:]')
+  APK_NAME=$(awk -F'"' '/versionName = "/{print $2; exit}' "$ROOT_DIR/android/app/build.gradle.kts" | tr -d '[:space:]')
+  if [ -n "$APK_CODE" ] && [ -n "$APK_NAME" ]; then
+    printf '{"versionCode":%s,"versionName":"%s"}\n' "$APK_CODE" "$APK_NAME" > "$RESOURCES/apk-version.json"
+  fi
 fi
 
 swiftc -O \

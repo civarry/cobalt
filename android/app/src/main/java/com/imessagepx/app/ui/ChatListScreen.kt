@@ -73,6 +73,9 @@ fun ChatListScreen(
     chats: List<ChatSummary>,
     connected: Boolean,
     error: String?,
+    updateVersion: String? = null,
+    updating: Boolean = false,
+    onInstallUpdate: () -> Unit = {},
     onOpenChat: (ChatSummary) -> Unit,
     onRefresh: suspend (String) -> Boolean,
     onOpenSettings: () -> Unit,
@@ -220,6 +223,35 @@ fun ChatListScreen(
                             contentDescription = "Clear search",
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(16.dp),
+                        )
+                    }
+                }
+            }
+
+            if (updateVersion != null) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = CobaltTokens.ScreenHorizontalPadding, vertical = 4.dp)
+                        .clip(RoundedCornerShape(CobaltTokens.CardRadius))
+                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f))
+                        .clickable(enabled = !updating, onClick = onInstallUpdate)
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = if (updating) "Downloading update..." else "Update available (v$updateVersion)",
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    if (!updating) {
+                        Text(
+                            text = "Install",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary,
                         )
                     }
                 }

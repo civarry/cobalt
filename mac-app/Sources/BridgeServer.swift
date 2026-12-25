@@ -430,12 +430,17 @@ final class BridgeServer {
 
         // Public health check
         if method == "GET" && path == "/api/health" {
-            sendJson(conn, status: 200, object: [
+            var resp: [String: Any] = [
                 "ok": true,
                 "service": "cobalt",
                 "apiVersion": 1,
                 "time": Int64(Date().timeIntervalSince1970 * 1000),
-            ])
+            ]
+            if let apkVer = CobaltPaths.bundledApkVersion() {
+                resp["androidVersionCode"] = apkVer.code
+                resp["androidVersionName"] = apkVer.name
+            }
+            sendJson(conn, status: 200, object: resp)
             return
         }
 
@@ -468,7 +473,7 @@ final class BridgeServer {
 
         if method == "GET" && path == "/api/status" {
             let readable = store.isReadable
-            sendJson(conn, status: 200, object: [
+            var statusObj: [String: Any] = [
                 "ok": true,
                 "chatDbReadable": readable,
                 "messageCount": readable ? store.getMessageCount() : 0,
@@ -479,7 +484,12 @@ final class BridgeServer {
                 "version": "1.0.0",
                 "apiVersion": 1,
                 "minAndroidApiVersion": 1,
-            ])
+            ]
+            if let apkVer = CobaltPaths.bundledApkVersion() {
+                statusObj["androidVersionCode"] = apkVer.code
+                statusObj["androidVersionName"] = apkVer.name
+            }
+            sendJson(conn, status: 200, object: statusObj)
             return
         }
 

@@ -4,6 +4,13 @@ import android.Manifest
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
+import androidx.core.content.FileProvider
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import okhttp3.Request
+import java.io.File
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -70,6 +77,9 @@ class MainActivity : ComponentActivity() {
                 val hasMoreByChat by app.repository.hasMoreByChat.collectAsState()
                 val error by app.repository.error.collectAsState()
                 val compatHint by app.repository.compatibilityHint.collectAsState()
+                val updateAvailable by app.repository.updateAvailable.collectAsState()
+                var updatingApk by remember { mutableStateOf(false) }
+                var updateError by remember { mutableStateOf<String?>(null) }
 
                 var showSettings by remember { mutableStateOf(false) }
                 var activeChatId by remember { mutableStateOf<Long?>(null) }
@@ -167,7 +177,21 @@ class MainActivity : ComponentActivity() {
                                 ChatListScreen(
                                     chats = chats,
                                     connected = connected,
-                                    error = compatHint ?: error,
+                                    error = updateError ?: compatHint ?: error,
+                                    updateVersion = updateAvailable?.second,
+                                    updating = updatingApk,
+                                    onInstallUpdate = {
+                                        if (updatingApk || !config.isConfigured) return@ChatListScreen
+                                        updatingApk = true
+                                        updateError = null
+                                        lifecycleScope.launch {
+                                            val result = downloadAndInstallApk(config.normalizedBaseUrl(), app.repository.api.client)
+                                            result.onFailure { e ->
+                                                updateError = e.message ?: "Update download failed"
+                                            }
+                                            updatingApk = false
+                                        }
+                                    },
                                     onOpenChat = {
                                         activeChatId = it.id
                                         showInfo = false
@@ -257,6 +281,34 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         handleIntent(intent)
     }
+
+    private suspend fun downloadAndInstallApk(baseUrl: String, client: okhttp3.OkHttpClient): Result<Unit> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val outDir = File(cacheDir, "attachments").apply { mkdirs() }
+                val tmp = File(outDir, "cobalt-update.apk.tmp")
+                val target = File(outDir, "cobalt-update.apk")
+                val req = Request.Builder().url("$baseUrl/download/cobalt.apk").get().build()
+                client.newCall(req).execute().use { res ->
+                    if (!res.isSuccessful) error("HTTP ${res.code}")
+                    val body = res.body ?: error("Empty download")
+                    tmp.outputStream().use { out -> body.byteStream().copyTo(out) }
+                }
+                if (target.exists()) target.delete()
+                if (!tmp.renameTo(target)) tmp.copyTo(target, overwrite = true)
+
+                val uri = FileProvider.getUriForFile(
+                    this@MainActivity,
+                    "$packageName.fileprovider",
+                    target,
+                )
+                val installIntent = Intent(Intent.ACTION_VIEW).apply {
+                    setDataAndType(uri, "application/vnd.android.package-archive")
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                startActivity(installIntent)
+            }
+        }
 
     private fun handleIntent(intent: Intent?) {
         val data = intent?.data

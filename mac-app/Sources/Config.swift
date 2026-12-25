@@ -159,4 +159,16 @@ enum CobaltPaths {
         }
         return nil
     }
+
+    static func bundledApkVersion() -> (code: Int, name: String)? {
+        guard let res = Bundle.main.resourcePath else { return nil }
+        let metaPath = res + "/apk-version.json"
+        guard let data = FileManager.default.contents(atPath: metaPath),
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let code = (json["versionCode"] as? NSNumber)?.intValue,
+              let name = json["versionName"] as? String else {
+            return nil
+        }
+        return (code, name)
+    }
 }

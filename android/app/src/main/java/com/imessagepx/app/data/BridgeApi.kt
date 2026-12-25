@@ -50,6 +50,8 @@ class BridgeApi {
                     tailscaleIp = json.optString("tailscaleIp").ifBlank { null },
                     apiVersion = json.optInt("apiVersion", 1),
                     minAndroidApiVersion = json.optInt("minAndroidApiVersion", 1),
+                    androidVersionCode = json.optInt("androidVersionCode", 0),
+                    androidVersionName = json.optString("androidVersionName", ""),
                 )
             }
         }

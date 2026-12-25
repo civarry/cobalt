@@ -1,5 +1,6 @@
 package com.imessagepx.app.data
 
+import com.imessagepx.app.BuildConfig
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -43,6 +44,9 @@ class ChatRepository(
 
     private val _compatibilityHint = MutableStateFlow<String?>(null)
     val compatibilityHint: StateFlow<String?> = _compatibilityHint.asStateFlow()
+
+    private val _updateAvailable = MutableStateFlow<Pair<Int, String>?>(null)
+    val updateAvailable: StateFlow<Pair<Int, String>?> = _updateAvailable.asStateFlow()
 
     private val _incomingNotifications = MutableSharedFlow<Pair<ChatSummary?, MessageItem>>(extraBufferCapacity = 32)
     val incomingNotifications: SharedFlow<Pair<ChatSummary?, MessageItem>> = _incomingNotifications.asSharedFlow()
@@ -162,6 +166,11 @@ class ChatRepository(
                 st.apiVersion < BridgeApi.API_VERSION ->
                     "Update Cobalt on your Mac for the latest features."
                 else -> null
+            }
+            _updateAvailable.value = if (st.androidVersionCode > BuildConfig.VERSION_CODE) {
+                st.androidVersionCode to st.androidVersionName.ifBlank { "new" }
+            } else {
+                null
             }
         }
     }

@@ -80,4 +80,6 @@ data class BridgeStatus(
     val tailscaleIp: String?,
     val apiVersion: Int = 1,
     val minAndroidApiVersion: Int = 1,
+    val androidVersionCode: Int = 0,
+    val androidVersionName: String = "",
 )
