@@ -517,43 +517,42 @@ private struct V2ConnectedIllustration: View {
     let isConnected: Bool
     let isWindowVisible: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var dotProgress: CGFloat = 0.0
+    @State private var animationStartDate = Date()
 
     private var shouldAnimate: Bool {
         isConnected && isWindowVisible && !reduceMotion
     }
 
     var body: some View {
-        HStack(alignment: .center, spacing: 16) {
-            laptopGlyph
-            connectorLine
-                .overlay(alignment: .bottom) {
-                    if isConnected {
-                        Text("Live over Tailscale")
-                            .font(.system(size: 12.5, weight: .medium))
-                            .foregroundColor(Color(red: 0xE3 / 255.0, green: 0xEA / 255.0, blue: 0xFF / 255.0))
-                            .fixedSize()
-                            .offset(y: 26)
+        TimelineView(.animation(minimumInterval: 1.0 / 60.0, paused: !shouldAnimate)) { context in
+            let progress: CGFloat = {
+                guard shouldAnimate else { return 0.5 }
+                let elapsed = max(0, context.date.timeIntervalSince(animationStartDate))
+                // Pure cosine ease-in-out, 2.4s each direction, strictly bounded in [0, 1]
+                let raw = 0.5 - 0.5 * cos(elapsed * .pi / 2.4)
+                return CGFloat(min(1.0, max(0.0, raw)))
+            }()
+
+            HStack(alignment: .center, spacing: 16) {
+                laptopGlyph
+                connectorLine(progress: progress)
+                    .overlay(alignment: .bottom) {
+                        if isConnected {
+                            Text("Live over Tailscale")
+                                .font(.system(size: 12.5, weight: .medium))
+                                .foregroundColor(Color(red: 0xE3 / 255.0, green: 0xEA / 255.0, blue: 0xFF / 255.0))
+                                .fixedSize()
+                                .offset(y: 26)
+                        }
                     }
-                }
-            phoneGlyph
+                phoneGlyph
+            }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Connected between Mac and Android over Tailscale")
-        .onAppear { syncAnimation() }
-        .onChange(of: shouldAnimate) { _, _ in syncAnimation() }
-    }
-
-    private func syncAnimation() {
-        if shouldAnimate {
-            dotProgress = 0.0
-            withAnimation(.easeInOut(duration: 2.4).repeatForever(autoreverses: true)) {
-                dotProgress = 1.0
-            }
-        } else {
-            withAnimation(.easeInOut(duration: 0.2)) {
-                dotProgress = 0.5
-            }
+        .onAppear { animationStartDate = Date() }
+        .onChange(of: shouldAnimate) { _, active in
+            if active { animationStartDate = Date() }
         }
     }
 
@@ -589,7 +588,7 @@ private struct V2ConnectedIllustration: View {
         .frame(height: 102)
     }
 
-    private var connectorLine: some View {
+    private func connectorLine(progress: CGFloat) -> some View {
         ZStack(alignment: .leading) {
             Rectangle()
                 .fill(Color.white.opacity(0.65))
@@ -597,7 +596,7 @@ private struct V2ConnectedIllustration: View {
             Circle()
                 .fill(Color.white)
                 .frame(width: 10, height: 10)
-                .offset(x: (220 - 10) * (reduceMotion || !shouldAnimate ? 0.5 : dotProgress))
+                .offset(x: (220 - 10) * min(1.0, max(0.0, progress)))
                 .accessibilityHidden(true)
         }
         .frame(width: 220, height: 14)
