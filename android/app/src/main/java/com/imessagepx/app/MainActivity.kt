@@ -36,6 +36,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import com.imessagepx.app.service.SyncCheckWorker
 import com.imessagepx.app.service.SyncService
 import com.imessagepx.app.ui.ChatListScreen
@@ -139,122 +140,114 @@ class MainActivity : ComponentActivity() {
 
                 val iosEasing = remember { CubicBezierEasing(0.32f, 0.72f, 0f, 1f) }
                 Box(modifier = Modifier.fillMaxSize()) {
-                    AnimatedContent(
-                        targetState = route,
-                        transitionSpec = {
-                            val forward = targetState.depth >= initialState.depth
-                            val enter = if (forward) {
-                                slideInHorizontally(
-                                    animationSpec = tween(260, easing = iosEasing),
-                                    initialOffsetX = { it },
-                                )
-                            } else {
-                                slideInHorizontally(
-                                    animationSpec = tween(240, easing = iosEasing),
-                                    initialOffsetX = { -it / 4 },
-                                )
-                            }
-                            val exit = if (forward) {
-                                slideOutHorizontally(
-                                    animationSpec = tween(260, easing = iosEasing),
-                                    targetOffsetX = { -it / 4 },
-                                )
-                            } else {
-                                slideOutHorizontally(
-                                    animationSpec = tween(240, easing = iosEasing),
-                                    targetOffsetX = { it },
-                                )
-                            }
-                            val transform = (enter togetherWith exit).using(SizeTransform(clip = false))
-                            // Keep the top-most screen above the underlying screen during both push and pop.
-                            transform.targetContentZIndex = if (forward) 1f else 0f
-                            transform
-                        },
-                        label = "appRoute",
-                    ) { current ->
-                        when (current) {
-                            AppRoute.Setup -> {
-                                SetupScreen(
-                                    initialConfig = config,
-                                    api = app.repository.api,
-                                    canCancel = config.isConfigured,
-                                    onSaved = { url, token ->
-                                        app.settings.save(url, token)
-                                        showSettings = false
-                                    },
-                                    onCancel = { showSettings = false },
-                                )
-                            }
-                            AppRoute.ChatList -> {
-                                ChatListScreen(
-                                    chats = chats,
-                                    connected = connected,
-                                    error = updateError ?: compatHint ?: error,
-                                    updateVersion = updateAvailable?.second,
-                                    updating = updatingApk,
-                                    onInstallUpdate = {
-                                        if (updatingApk || !config.isConfigured) return@ChatListScreen
-                                        updatingApk = true
-                                        updateError = null
-                                        lifecycleScope.launch {
-                                            val result = downloadAndInstallApk(config.normalizedBaseUrl(), app.repository.api.client)
-                                            result.onFailure { e ->
-                                                updateError = e.message ?: "Update download failed"
-                                            }
-                                            updatingApk = false
+                    if (!config.isConfigured || showSettings) {
+                        SetupScreen(
+                            initialConfig = config,
+                            api = app.repository.api,
+                            canCancel = config.isConfigured,
+                            onSaved = { url, token ->
+                                app.settings.save(url, token)
+                                showSettings = false
+                            },
+                            onCancel = { showSettings = false },
+                        )
+                    } else {
+                        // Keep ChatListScreen alive underneath ThreadScreen so back navigation never recomposes the list.
+                        val threadVisible = activeChatId != null
+                        val slideProgress by androidx.compose.animation.core.animateFloatAsState(
+                            targetValue = if (threadVisible) 1f else 0f,
+                            animationSpec = tween(260, easing = iosEasing),
+                            label = "threadSlide",
+                        )
+
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .graphicsLayer {
+                                    translationX = -size.width * 0.24f * slideProgress
+                                },
+                        ) {
+                            ChatListScreen(
+                                chats = chats,
+                                connected = connected,
+                                error = updateError ?: compatHint ?: error,
+                                updateVersion = updateAvailable?.second,
+                                updating = updatingApk,
+                                onInstallUpdate = {
+                                    if (updatingApk || !config.isConfigured) return@ChatListScreen
+                                    updatingApk = true
+                                    updateError = null
+                                    lifecycleScope.launch {
+                                        val result = downloadAndInstallApk(config.normalizedBaseUrl(), app.repository.api.client)
+                                        result.onFailure { e ->
+                                            updateError = e.message ?: "Update download failed"
                                         }
-                                    },
-                                    onOpenChat = {
-                                        activeChatId = it.id
-                                        showInfo = false
-                                    },
-                                    onRefresh = { search -> app.repository.refreshChats(search) },
-                                    onOpenSettings = { showSettings = true },
-                                    onNewChat = { showNewChat = true },
-                                )
-                            }
-                            is AppRoute.Thread -> {
-                                val chat = chats.firstOrNull { it.id == current.chatId }
-                                if (chat != null) {
-                                    BackHandler {
-                                        if (lightboxImageUrl != null) {
-                                            lightboxImageUrl = null
-                                        } else {
-                                            activeChatId = null
-                                        }
+                                        updatingApk = false
                                     }
-                                    ThreadScreen(
-                                        chat = chat,
-                                        messages = messagesByChat[chat.id].orEmpty(),
-                                        hasMore = hasMoreByChat[chat.id] ?: false,
-                                        config = config,
-                                        api = app.repository.api,
-                                        onBack = { activeChatId = null },
-                                        onOpenInfo = { showInfo = true },
-                                        onOpenImage = { lightboxImageUrl = it },
-                                        onLoadOlder = { beforeId ->
-                                            app.repository.loadMessages(chat.id, before = beforeId)
-                                        },
-                                        onSendText = { text -> app.repository.sendMessage(chat.id, text) },
-                                        onRetryMessage = { tempId, text ->
-                                            app.repository.retryMessage(chat.id, tempId, text)
-                                        },
-                                        onSendAttachment = { filename, mime, b64, caption ->
-                                            app.repository.sendAttachment(chat.id, filename, mime, b64, caption)
-                                        },
-                                    )
+                                },
+                                onOpenChat = {
+                                    activeChatId = it.id
+                                    showInfo = false
+                                },
+                                onRefresh = { search -> app.repository.refreshChats(search) },
+                                onOpenSettings = { showSettings = true },
+                                onNewChat = { showNewChat = true },
+                            )
+                        }
+
+                        AnimatedVisibility(
+                            visible = activeChatId != null,
+                            enter = slideInHorizontally(
+                                animationSpec = tween(260, easing = iosEasing),
+                                initialOffsetX = { it },
+                            ),
+                            exit = slideOutHorizontally(
+                                animationSpec = tween(240, easing = iosEasing),
+                                targetOffsetX = { it },
+                            ),
+                        ) {
+                            val cid = activeChatId ?: return@AnimatedVisibility
+                            val chat = chats.firstOrNull { it.id == cid } ?: return@AnimatedVisibility
+                            BackHandler {
+                                when {
+                                    lightboxImageUrl != null -> lightboxImageUrl = null
+                                    showInfo -> showInfo = false
+                                    else -> activeChatId = null
                                 }
                             }
-                            is AppRoute.Info -> {
-                                val chat = chats.firstOrNull { it.id == current.chatId }
-                                if (chat != null) {
-                                    BackHandler {
-                                        if (lightboxImageUrl != null) {
-                                            lightboxImageUrl = null
-                                        } else {
-                                            showInfo = false
-                                        }
-                                    }
+                            Box(modifier = Modifier.fillMaxSize()) {
+                                ThreadScreen(
+                                    chat = chat,
+                                    messages = messagesByChat[chat.id].orEmpty(),
+                                    hasMore = hasMoreByChat[chat.id] ?: false,
+                                    config = config,
+                                    api = app.repository.api,
+                                    onBack = { activeChatId = null },
+                                    onOpenInfo = { showInfo = true },
+                                    onOpenImage = { lightboxImageUrl = it },
+                                    onLoadOlder = { beforeId ->
+                                        app.repository.loadMessages(chat.id, before = beforeId)
+                                    },
+                                    onSendText = { text -> app.repository.sendMessage(chat.id, text) },
+                                    onRetryMessage = { tempId, text ->
+                                        app.repository.retryMessage(chat.id, tempId, text)
+                                    },
+                                    onSendAttachment = { filename, mime, b64, caption ->
+                                        app.repository.sendAttachment(chat.id, filename, mime, b64, caption)
+                                    },
+                                )
+
+                                AnimatedVisibility(
+                                    visible = showInfo,
+                                    enter = slideInHorizontally(
+                                        animationSpec = tween(240, easing = iosEasing),
+                                        initialOffsetX = { it },
+                                    ),
+                                    exit = slideOutHorizontally(
+                                        animationSpec = tween(220, easing = iosEasing),
+                                        targetOffsetX = { it },
+                                    ),
+                                ) {
                                     InfoSheet(
                                         chat = chat,
                                         messages = messagesByChat[chat.id].orEmpty(),
@@ -279,9 +272,9 @@ class MainActivity : ComponentActivity() {
                     AnimatedVisibility(
                         visible = showNewChat,
                         enter = slideInVertically(
-                            animationSpec = tween(280, easing = iosEasing),
+                            animationSpec = tween(260, easing = iosEasing),
                             initialOffsetY = { it },
-                        ) + fadeIn(tween(180)),
+                        ) + fadeIn(tween(160)),
                         exit = slideOutVertically(
                             animationSpec = tween(220, easing = iosEasing),
                             targetOffsetY = { it },
