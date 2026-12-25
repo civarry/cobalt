@@ -1,31 +1,42 @@
-# Cobalt
+# Cobalt: iMessage on Android Over Tailscale
 
-Your Mac's iMessage and SMS conversations on Android, privately over Tailscale.
+Use your Mac's Apple Messages (iMessage and SMS) on an Android phone, privately over your own Tailscale network.
 
-No cloud relays, no Firebase, no Node.js setup, and no macOS SIP changes required.
+No cloud relays, no Firebase setup, no Node.js scripts, and no macOS SIP changes required.
+
+**Website:** [civarry.github.io/cobalt](https://civarry.github.io/cobalt/) | **Download:** [Latest Release](https://github.com/civarry/cobalt/releases/latest)
 
 | Setup | Connected |
 | --- | --- |
-| ![Cobalt macOS Setup](docs/screenshots/mac-setup.png) | ![Cobalt macOS Connected](docs/screenshots/mac-connected.png) |
+| ![Cobalt macOS Setup - QR pairing for iMessage on Android](docs/screenshots/mac-setup.png) | ![Cobalt macOS Connected - live iMessage sync over Tailscale](docs/screenshots/mac-connected.png) |
 
-## What it does
+## Features
 
-- **Native macOS menu bar app (`Cobalt.app`):** Built in Swift with the bridge server compiled in. Reads `chat.db` and Apple Contacts in read-only mode, sends messages and attachments through AppleScript, and transcodes HEIC/TIFF images to JPEG.
-- **Native Android app (`Cobalt`):** Built in Kotlin and Jetpack Compose with blue/green bubbles, group avatars, unread indicators, live read/delivery/edit sync, incoming tapback reactions, local caching, server-side search, FaceTime web link support, contact editing synced to Apple Contacts, and a one-tap in-app updater.
-- **Private by default:** Binds only to `127.0.0.1` and your Tailscale IPv4 address (never `0.0.0.0` or local Wi-Fi), protected by a 48-character random bearer token stored locally at `~/.cobalt/config.json` (`0600`).
+- **Single native macOS app (`Cobalt.app`):** Built in Swift with the HTTP/WebSocket bridge and Android APK compiled inside. Reads `chat.db` and Apple Contacts in read-only mode, sends messages and attachments via AppleScript, and transcodes HEIC/TIFF images to JPEG.
+- **iMessage-style Android app (`Cobalt`):** Built in Kotlin and Jetpack Compose with blue/green bubbles, group avatars, unread dots, live read/delivery/edit sync, incoming tapback reactions, local offline cache, server-side search, FaceTime web link support, Apple Contacts editing, and a one-tap in-app updater.
+- **Private by default:** Binds strictly to `127.0.0.1` and your Tailscale IPv4 address (never `0.0.0.0` or local Wi-Fi), secured with a 48-character random bearer token in `~/.cobalt/config.json` (`0600`).
 
 ## Quick start
 
 1. **Install Tailscale** on your [Mac](https://tailscale.com/download/mac) and [Android phone](https://tailscale.com/download/android), sign in with the same account, and turn it on.
-2. **Download `Cobalt-macOS.zip`** from [Releases](https://github.com/civarry/cobalt/releases), move `Cobalt.app` to `/Applications`, and clear Gatekeeper quarantine once (`xattr -cr /Applications/Cobalt.app`).
+2. **Download `Cobalt-macOS.zip`** from [Releases](https://github.com/civarry/cobalt/releases/latest), move `Cobalt.app` to `/Applications`, and run `xattr -cr /Applications/Cobalt.app` once.
 3. **Open `Cobalt.app`** on your Mac and enable **Full Disk Access** when prompted.
 4. **Scan Step 1** with your phone camera to install `cobalt.apk` directly from your Mac.
 5. **Scan Step 2** inside the Cobalt Android app to pair and start syncing.
 
+## Comparison with BlueBubbles and AirMessage
+
+| Feature | Cobalt | BlueBubbles | AirMessage |
+| --- | --- | --- | --- |
+| Transport | Direct Tailscale only (zero relays) | Cloudflare / Ngrok / Zrok / LAN | Cloud relay or port forwarding |
+| Firebase setup | None | Required for push notifications | Optional |
+| Android APK | Bundled in `Cobalt.app` via QR + 1-tap updater | Separate Play Store / GitHub install | Separate install (unmaintained) |
+| macOS SIP changes | Never required | Required for Private API | Not required |
+
 ## Requirements and limits
 
 - **Mac:** macOS 13+ with Messages.app signed in and kept awake for live sync.
-- **Not supported (by design):** Deleting/unsending messages on the Mac, sending native tapback reactions, and typing indicators. Cobalt avoids disabling SIP or writing directly to `chat.db`.
+- **Not supported (by design):** Deleting/unsending messages on the Mac, sending native outgoing tapbacks, and typing indicators. Cobalt avoids disabling SIP or writing directly to `chat.db`.
 
 ## Build from source
 

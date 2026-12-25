@@ -1,0 +1,447 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Cobalt - iMessage on Android via Your Mac and Tailscale</title>
+  <meta name="description" content="Use Apple Messages (iMessage and SMS) on your Android phone through your own Mac over Tailscale. Open-source Swift Mac bridge and Kotlin Android app with zero cloud relays, zero Firebase, and no SIP changes.">
+  <meta name="robots" content="index, follow, max-image-preview:large">
+  <link rel="canonical" href="https://civarry.github.io/cobalt/">
+
+  <!-- OpenGraph -->
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Cobalt">
+  <meta property="og:title" content="Cobalt - iMessage on Android via Your Mac and Tailscale">
+  <meta property="og:description" content="Self-hosted native Swift Mac bridge and Kotlin Android app for iMessage and SMS over Tailscale. Zero cloud relays, zero Firebase, no SIP changes.">
+  <meta property="og:url" content="https://civarry.github.io/cobalt/">
+  <meta property="og:image" content="https://civarry.github.io/cobalt/og-card.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+
+  <!-- Twitter Card -->
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Cobalt - iMessage on Android via Your Mac and Tailscale">
+  <meta name="twitter:description" content="Self-hosted native Swift Mac bridge and Kotlin Android app for iMessage and SMS over Tailscale. Zero cloud relays, zero Firebase, no SIP changes.">
+  <meta name="twitter:image" content="https://civarry.github.io/cobalt/og-card.png">
+
+  <!-- Structured Data (SoftwareApplication + FAQPage) -->
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "SoftwareApplication",
+        "name": "Cobalt",
+        "applicationCategory": "CommunicationApplication",
+        "operatingSystem": "macOS 13+, Android 8.0+",
+        "license": "https://github.com/civarry/cobalt/blob/master/LICENSE",
+        "url": "https://civarry.github.io/cobalt/",
+        "downloadUrl": "https://github.com/civarry/cobalt/releases/latest",
+        "codeRepository": "https://github.com/civarry/cobalt",
+        "description": "Self-hosted macOS to Android iMessage and SMS bridge over Tailscale with zero third-party relays and no SIP modifications.",
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "USD"
+        }
+      },
+      {
+        "@type": "FAQPage",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "How do I use iMessage on Android with a Mac?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Install Tailscale on both your Mac and Android phone, run Cobalt.app on your Mac with Full Disk Access enabled, and scan the two QR codes in Cobalt to install the Android APK and pair directly over your private Tailscale network."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Does Cobalt require disabling macOS SIP or using Firebase?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "No. Cobalt reads chat.db in read-only mode, sends messages through AppleScript, and syncs directly over Tailscale WebSockets. No SIP changes, no Firebase project, and no cloud relays are used."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "How is Cobalt different from BlueBubbles or AirMessage?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Cobalt is designed for zero external infrastructure: the Swift bridge and Android APK are bundled directly inside Cobalt.app, traffic binds strictly to localhost and your Tailscale IPv4 address, and pairing takes two QR scans with no Google Firebase or port-forwarding setup."
+            }
+          }
+        ]
+      }
+    ]
+  }
+  </script>
+
+  <style>
+    :root {
+      --bg: #0F1014;
+      --surface: #151822;
+      --surface-selected: #1A2140;
+      --cobalt: #2147C2;
+      --text: #F5F6F8;
+      --muted: #A8ADBA;
+      --tertiary: #8E93A1;
+      --accent: #9DB8FF;
+      --border: #23252D;
+      --border-accent: #6F86D6;
+      --ready: #4ADE80;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+    }
+    a { color: var(--accent); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    .wrap { max-width: 1040px; margin: 0 auto; padding: 0 24px; }
+    header {
+      border-bottom: 1px solid var(--border);
+      padding: 18px 0;
+    }
+    .nav {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+    .brand {
+      font-weight: 700;
+      font-size: 18px;
+      color: var(--text);
+      letter-spacing: -0.01em;
+    }
+    .brand span {
+      color: var(--accent);
+      font-size: 13px;
+      font-weight: 600;
+      margin-left: 8px;
+    }
+    .nav-links {
+      display: flex;
+      gap: 20px;
+      font-size: 14px;
+    }
+    .hero {
+      padding: 72px 0 48px;
+    }
+    .eyebrow {
+      color: var(--accent);
+      font-size: 13px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      margin-bottom: 12px;
+    }
+    h1 {
+      font-size: clamp(34px, 5vw, 52px);
+      line-height: 1.12;
+      letter-spacing: -0.025em;
+      margin: 0 0 18px;
+      max-width: 780px;
+    }
+    .lead {
+      font-size: 19px;
+      color: var(--muted);
+      max-width: 680px;
+      margin: 0 0 30px;
+    }
+    .cta-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 48px;
+    }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 44px;
+      padding: 0 20px;
+      border-radius: 10px;
+      font-size: 15px;
+      font-weight: 600;
+      text-decoration: none !important;
+      transition: transform 120ms ease, opacity 120ms ease;
+    }
+    .btn-primary {
+      background: var(--cobalt);
+      color: #FFFFFF;
+    }
+    .btn-secondary {
+      background: var(--surface-selected);
+      color: var(--text);
+      border: 1px solid var(--border-accent);
+    }
+    .btn:hover { opacity: 0.92; }
+    .shots {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+      gap: 20px;
+      margin-bottom: 64px;
+    }
+    .shot-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      overflow: hidden;
+    }
+    .shot-card img {
+      display: block;
+      width: 100%;
+      height: auto;
+    }
+    .shot-caption {
+      padding: 12px 16px;
+      font-size: 13px;
+      color: var(--muted);
+      border-top: 1px solid var(--border);
+    }
+    section {
+      padding: 40px 0;
+      border-top: 1px solid var(--border);
+    }
+    h2 {
+      font-size: 26px;
+      letter-spacing: -0.015em;
+      margin: 0 0 18px;
+    }
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 16px;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 20px;
+    }
+    .card h3 {
+      font-size: 16px;
+      margin: 0 0 8px;
+    }
+    .card p {
+      margin: 0;
+      font-size: 14px;
+      color: var(--muted);
+    }
+    .steps {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 14px;
+    }
+    .step {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 18px;
+    }
+    .step-num {
+      display: inline-flex;
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      background: var(--accent);
+      color: var(--bg);
+      font-size: 13px;
+      font-weight: 700;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 10px;
+    }
+    .step h3 { font-size: 15px; margin: 0 0 6px; }
+    .step p { font-size: 13.5px; color: var(--muted); margin: 0; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 14px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      overflow: hidden;
+    }
+    th, td {
+      text-align: left;
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--border);
+    }
+    th { color: var(--accent); font-weight: 600; background: #121520; }
+    tr:last-child td { border-bottom: none; }
+    .faq-item { margin-bottom: 20px; }
+    .faq-item h3 { font-size: 16px; margin: 0 0 6px; }
+    .faq-item p { margin: 0; font-size: 14.5px; color: var(--muted); }
+    code {
+      font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+      font-size: 13px;
+      background: #1A1D29;
+      padding: 2px 6px;
+      border-radius: 5px;
+      color: var(--accent);
+    }
+    footer {
+      border-top: 1px solid var(--border);
+      padding: 32px 0 48px;
+      font-size: 13px;
+      color: var(--tertiary);
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap nav">
+      <div class="brand">Cobalt <span>Open-Source iMessage Bridge</span></div>
+      <nav class="nav-links">
+        <a href="#setup">Setup</a>
+        <a href="#compare">Comparison</a>
+        <a href="#faq">FAQ</a>
+        <a href="https://github.com/civarry/cobalt">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <div class="hero">
+      <div class="eyebrow">macOS + Android + Tailscale</div>
+      <h1>Your Mac's iMessage and SMS conversations on Android.</h1>
+      <p class="lead">
+        Cobalt is a self-contained Swift macOS menu bar app and native Kotlin Android app that bridges Apple Messages privately over Tailscale. Zero cloud relays, zero Firebase setup, and no macOS SIP changes.
+      </p>
+      <div class="cta-row">
+        <a class="btn btn-primary" href="https://github.com/civarry/cobalt/releases/latest">Download Cobalt for Mac</a>
+        <a class="btn btn-secondary" href="https://github.com/civarry/cobalt">View Source on GitHub</a>
+      </div>
+
+      <div class="shots">
+        <div class="shot-card">
+          <img src="screenshots/mac-setup.png" alt="Cobalt macOS setup window showing QR pairing for Android over Tailscale" width="760" height="520">
+          <div class="shot-caption">Two-step QR setup: install the bundled Android APK straight from your Mac, then scan to pair.</div>
+        </div>
+        <div class="shot-card">
+          <img src="screenshots/mac-connected.png" alt="Cobalt macOS connected window syncing Apple Messages to Android over Tailscale" width="760" height="520">
+          <div class="shot-caption">Live sync over Tailscale while Cobalt runs quietly in your macOS menu bar.</div>
+        </div>
+      </div>
+    </div>
+
+    <section id="features">
+      <h2>Why Cobalt for iMessage on Android</h2>
+      <div class="grid-3">
+        <div class="card">
+          <h3>Zero External Servers</h3>
+          <p>Binds strictly to <code>127.0.0.1</code> and your Tailscale IPv4 address. Never opens router ports, never binds to local Wi-Fi, and uses no third-party cloud relays.</p>
+        </div>
+        <div class="card">
+          <h3>Single Native Mac App</h3>
+          <p>Written in Swift with the HTTP/WebSocket bridge and Android APK compiled inside <code>Cobalt.app</code>. No Node.js, npm, or terminal daemon scripts to maintain.</p>
+        </div>
+        <div class="card">
+          <h3>iMessage-Style Android UI</h3>
+          <p>Blue iMessage and green SMS bubbles, grouped tails, unread dots, incoming tapback reactions, live read/delivery/edit sync, Apple Contacts editing, and one-tap APK updates.</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="setup">
+      <h2>Set Up iMessage on Android in 4 Steps</h2>
+      <div class="steps">
+        <div class="step">
+          <div class="step-num">1</div>
+          <h3>Connect Tailscale</h3>
+          <p>Install Tailscale on your Mac and Android phone, sign in to the same account, and turn it on.</p>
+        </div>
+        <div class="step">
+          <div class="step-num">2</div>
+          <h3>Run Cobalt.app</h3>
+          <p>Move <code>Cobalt.app</code> to <code>/Applications</code>, run <code>xattr -cr /Applications/Cobalt.app</code> once, and grant Full Disk Access.</p>
+        </div>
+        <div class="step">
+          <div class="step-num">3</div>
+          <h3>Install Android App</h3>
+          <p>Scan Step 1 with your phone camera to download <code>cobalt.apk</code> directly from your Mac over Tailscale.</p>
+        </div>
+        <div class="step">
+          <div class="step-num">4</div>
+          <h3>Scan to Pair</h3>
+          <p>Tap Scan QR Code inside Cobalt on Android and scan Step 2 to start live message sync.</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="compare">
+      <h2>How Cobalt Compares to BlueBubbles and AirMessage</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>Feature</th>
+            <th>Cobalt</th>
+            <th>BlueBubbles</th>
+            <th>AirMessage</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>Network transport</td>
+            <td>Direct Tailscale only (zero relays)</td>
+            <td>Cloudflare / Ngrok / Zrok / LAN + Firebase</td>
+            <td>Cloud relay or manual port forwarding</td>
+          </tr>
+          <tr>
+            <td>Firebase / Google Cloud setup</td>
+            <td>None required</td>
+            <td>Required for push notifications</td>
+            <td>Optional</td>
+          </tr>
+          <tr>
+            <td>Android APK delivery</td>
+            <td>Served directly from Cobalt.app via QR + 1-tap updater</td>
+            <td>Separate Play Store / GitHub download</td>
+            <td>Separate download (unmaintained)</td>
+          </tr>
+          <tr>
+            <td>macOS SIP modifications</td>
+            <td>Never required</td>
+            <td>Required for Private API features</td>
+            <td>Not required</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section id="faq">
+      <h2>Frequently Asked Questions</h2>
+      <div class="faq-item">
+        <h3>Will Apple ban my Apple ID for using Cobalt?</h3>
+        <p>Cobalt does not spoof Apple servers or reverse-engineer iMessage protocols. It reads your local <code>chat.db</code> in read-only mode and asks macOS <code>Messages.app</code> to send messages via standard AppleScript automation on your own Mac.</p>
+      </div>
+      <div class="faq-item">
+        <h3>Does my Mac need to stay on?</h3>
+        <p>Yes. Because your Mac is the actual device signed in to Apple Messages and no third-party server sits in the middle, your Mac must remain awake and connected to Tailscale for real-time syncing and sending.</p>
+      </div>
+      <div class="faq-item">
+        <h3>What features are intentionally out of scope?</h3>
+        <p>Deleting or unsending messages on the Mac, sending native outgoing tapbacks, and typing indicators require disabling macOS System Integrity Protection (SIP) and injecting into <code>Messages.app</code>. Cobalt avoids that to stay safe and self-contained.</p>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap">
+      <p>
+        Released under the <a href="https://github.com/civarry/cobalt/blob/master/LICENSE">MIT License</a>.
+        See <a href="https://github.com/civarry/cobalt/blob/master/TERMS.md">Terms and Disclaimer</a>.
+        Cobalt is an independent open-source project and is not affiliated with Apple Inc., Google LLC, or Tailscale Inc.
+      </p>
+    </div>
+  </footer>
+</body>
+</html>

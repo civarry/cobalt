@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://civarry.github.io/cobalt/sitemap.xml
