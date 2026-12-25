@@ -190,14 +190,14 @@ fun ThreadScreen(
         }
     }
 
-    LaunchedEffect(messages.size) {
-        if (messages.isNotEmpty() && listState.firstVisibleItemIndex >= (messages.size - 5).coerceAtLeast(0)) {
-            listState.animateScrollToItem(messages.lastIndex)
+    LaunchedEffect(chat.id) {
+        if (messages.isNotEmpty()) {
+            listState.scrollToItem(messages.lastIndex)
         }
     }
 
-    LaunchedEffect(chat.id) {
-        if (messages.isNotEmpty()) {
+    LaunchedEffect(messages.size) {
+        if (messages.isNotEmpty() && listState.firstVisibleItemIndex >= (messages.size - 5).coerceAtLeast(0)) {
             listState.scrollToItem(messages.lastIndex)
         }
     }
@@ -474,12 +474,7 @@ fun ThreadScreen(
                 val showStatus = msg.id == lastOutgoingId || isSending || isFailed
 
                 Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .animateItem(
-                            fadeInSpec = tween(180),
-                            placementSpec = spring(stiffness = Spring.StiffnessMediumLow),
-                        ),
+                    modifier = Modifier.fillMaxWidth(),
                 ) {
                     if (showTimeHeader) {
                         Box(
@@ -768,41 +763,51 @@ private fun MessageBubble(
                                 bottom = 8.dp,
                             ),
                     ) {
-                        val uriHandler = LocalUriHandler.current
-                        val annotated = remember(message.text, textColor) {
-                            buildAnnotatedString {
-                                append(message.text)
-                                val matcher = Patterns.WEB_URL.matcher(message.text)
-                                while (matcher.find()) {
-                                    val start = matcher.start()
-                                    val end = matcher.end()
-                                    val raw = message.text.substring(start, end)
-                                    val url = if (raw.startsWith("http://") || raw.startsWith("https://")) raw else "https://$raw"
-                                    addStyle(
-                                        SpanStyle(
-                                            color = textColor,
-                                            textDecoration = TextDecoration.Underline,
-                                        ),
-                                        start,
-                                        end,
-                                    )
-                                    addStringAnnotation(tag = "URL", annotation = url, start = start, end = end)
+                        val mayHaveUrl = remember(message.text) {
+                            message.text.contains(".") || message.text.contains("://")
+                        }
+                        if (!mayHaveUrl) {
+                            Text(
+                                text = message.text,
+                                style = MaterialTheme.typography.bodyMedium.copy(color = textColor),
+                            )
+                        } else {
+                            val uriHandler = LocalUriHandler.current
+                            val annotated = remember(message.text, textColor) {
+                                buildAnnotatedString {
+                                    append(message.text)
+                                    val matcher = Patterns.WEB_URL.matcher(message.text)
+                                    while (matcher.find()) {
+                                        val start = matcher.start()
+                                        val end = matcher.end()
+                                        val raw = message.text.substring(start, end)
+                                        val url = if (raw.startsWith("http://") || raw.startsWith("https://")) raw else "https://$raw"
+                                        addStyle(
+                                            SpanStyle(
+                                                color = textColor,
+                                                textDecoration = TextDecoration.Underline,
+                                            ),
+                                            start,
+                                            end,
+                                        )
+                                        addStringAnnotation(tag = "URL", annotation = url, start = start, end = end)
+                                    }
                                 }
                             }
+                            @Suppress("DEPRECATION")
+                            ClickableText(
+                                text = annotated,
+                                style = MaterialTheme.typography.bodyMedium.copy(color = textColor),
+                                onClick = { offset ->
+                                    val hit = annotated.getStringAnnotations(tag = "URL", start = offset, end = offset).firstOrNull()
+                                    if (hit != null) {
+                                        runCatching { uriHandler.openUri(hit.item) }
+                                    } else {
+                                        onTap()
+                                    }
+                                },
+                            )
                         }
-                        @Suppress("DEPRECATION")
-                        ClickableText(
-                            text = annotated,
-                            style = MaterialTheme.typography.bodyMedium.copy(color = textColor),
-                            onClick = { offset ->
-                                val hit = annotated.getStringAnnotations(tag = "URL", start = offset, end = offset).firstOrNull()
-                                if (hit != null) {
-                                    runCatching { uriHandler.openUri(hit.item) }
-                                } else {
-                                    onTap()
-                                }
-                            },
-                        )
                     }
                 }
                 }

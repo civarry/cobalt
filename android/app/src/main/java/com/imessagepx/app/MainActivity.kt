@@ -16,12 +16,16 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -129,6 +133,7 @@ class MainActivity : ComponentActivity() {
                     else -> AppRoute.ChatList
                 }
 
+                val iosEasing = remember { CubicBezierEasing(0.32f, 0.72f, 0f, 1f) }
                 Box(modifier = Modifier.fillMaxSize()) {
                     AnimatedContent(
                         targetState = route,
@@ -136,27 +141,30 @@ class MainActivity : ComponentActivity() {
                             val forward = targetState.depth >= initialState.depth
                             val enter = if (forward) {
                                 slideInHorizontally(
-                                    animationSpec = tween(250, easing = FastOutSlowInEasing),
+                                    animationSpec = tween(300, easing = iosEasing),
                                     initialOffsetX = { it },
-                                ) + fadeIn(tween(180))
+                                )
                             } else {
                                 slideInHorizontally(
-                                    animationSpec = tween(220, easing = FastOutSlowInEasing),
+                                    animationSpec = tween(280, easing = iosEasing),
                                     initialOffsetX = { -it / 4 },
-                                ) + fadeIn(tween(160))
+                                ) + fadeIn(tween(220), initialAlpha = 0.85f)
                             }
                             val exit = if (forward) {
                                 slideOutHorizontally(
-                                    animationSpec = tween(220, easing = FastOutSlowInEasing),
+                                    animationSpec = tween(300, easing = iosEasing),
                                     targetOffsetX = { -it / 4 },
-                                ) + fadeOut(tween(140))
+                                ) + fadeOut(tween(220), targetAlpha = 0.85f)
                             } else {
                                 slideOutHorizontally(
-                                    animationSpec = tween(220, easing = FastOutSlowInEasing),
+                                    animationSpec = tween(280, easing = iosEasing),
                                     targetOffsetX = { it },
-                                ) + fadeOut(tween(140))
+                                )
                             }
-                            enter togetherWith exit
+                            val transform = (enter togetherWith exit).using(SizeTransform(clip = false))
+                            // Keep the top-most screen above the underlying screen during both push and pop.
+                            transform.targetContentZIndex = if (forward) 1f else 0f
+                            transform
                         },
                         label = "appRoute",
                     ) { current ->
@@ -264,7 +272,17 @@ class MainActivity : ComponentActivity() {
                         onDismiss = { lightboxImageUrl = null },
                     )
 
-                    if (showNewChat) {
+                    AnimatedVisibility(
+                        visible = showNewChat,
+                        enter = slideInVertically(
+                            animationSpec = tween(280, easing = iosEasing),
+                            initialOffsetY = { it },
+                        ) + fadeIn(tween(180)),
+                        exit = slideOutVertically(
+                            animationSpec = tween(220, easing = iosEasing),
+                            targetOffsetY = { it },
+                        ) + fadeOut(tween(140)),
+                    ) {
                         NewChatSheet(
                             contacts = contacts,
                             onDismiss = { showNewChat = false },

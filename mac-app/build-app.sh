@@ -46,8 +46,11 @@ if [ -f "$ROOT_DIR/assets/AppIcon.icns" ]; then
   cp "$ROOT_DIR/assets/AppIcon.icns" "$RESOURCES/AppIcon.icns"
 fi
 
-# Bundle the Android APK so Cobalt.app serves it directly over Tailscale.
-APK_SRC="$ROOT_DIR/android/app/build/outputs/apk/debug/app-debug.apk"
+# Bundle the Android APK (prefer optimized release build when present).
+APK_SRC="$ROOT_DIR/android/app/build/outputs/apk/release/app-release.apk"
+if [ ! -f "$APK_SRC" ]; then
+  APK_SRC="$ROOT_DIR/android/app/build/outputs/apk/debug/app-debug.apk"
+fi
 if [ -f "$APK_SRC" ]; then
   cp "$APK_SRC" "$RESOURCES/cobalt.apk"
   APK_CODE=$(awk -F'= ' '/versionCode = /{print $2; exit}' "$ROOT_DIR/android/app/build.gradle.kts" | tr -d '[:space:]')
