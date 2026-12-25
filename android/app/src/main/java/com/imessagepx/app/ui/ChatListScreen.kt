@@ -7,6 +7,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -21,6 +22,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -30,6 +32,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
@@ -41,12 +44,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -56,6 +61,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -82,8 +89,13 @@ fun ChatListScreen(
     onNewChat: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
+    val haptics = LocalHapticFeedback.current
+    val listState = rememberLazyListState()
     var search by remember { mutableStateOf("") }
     var refreshing by remember { mutableStateOf(false) }
+    val showScrollToTop by remember {
+        derivedStateOf { listState.firstVisibleItemIndex >= 5 }
+    }
 
     LaunchedEffect(search) {
         if (search.trim().length >= 2) {
@@ -290,15 +302,58 @@ fun ChatListScreen(
                         )
                     }
                 } else {
-                    LazyColumn(modifier = Modifier.fillMaxSize()) {
-                        items(filtered, key = { it.id }) { chat ->
-                            Column(modifier = Modifier.animateItem()) {
-                                ChatRow(chat = chat, onClick = { onOpenChat(chat) })
-                                HorizontalDivider(
-                                    modifier = Modifier.padding(start = 84.dp),
-                                    thickness = CobaltTokens.DividerThickness,
-                                    color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f),
-                                )
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        LazyColumn(
+                            state = listState,
+                            modifier = Modifier.fillMaxSize(),
+                        ) {
+                            items(filtered, key = { it.id }) { chat ->
+                                Column(modifier = Modifier.animateItem()) {
+                                    ChatRow(chat = chat, onClick = { onOpenChat(chat) })
+                                    HorizontalDivider(
+                                        modifier = Modifier.padding(start = 84.dp),
+                                        thickness = CobaltTokens.DividerThickness,
+                                        color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f),
+                                    )
+                                }
+                            }
+                        }
+
+                        // Subtle scroll-to-top button after scrolling past the first ~5 chats
+                        androidx.compose.animation.AnimatedVisibility(
+                            visible = showScrollToTop,
+                            enter = fadeIn(tween(160)) + scaleIn(initialScale = 0.85f, animationSpec = tween(160)),
+                            exit = fadeOut(tween(120)) + scaleOut(targetScale = 0.85f, animationSpec = tween(120)),
+                            modifier = Modifier
+                                .align(Alignment.BottomEnd)
+                                .padding(end = 16.dp, bottom = 16.dp),
+                        ) {
+                            Surface(
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
+                                shadowElevation = 4.dp,
+                                tonalElevation = 2.dp,
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .border(
+                                        width = CobaltTokens.DividerThickness,
+                                        color = MaterialTheme.colorScheme.outline.copy(alpha = 0.55f),
+                                        shape = CircleShape,
+                                    )
+                                    .clip(CircleShape)
+                                    .clickable {
+                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        scope.launch { listState.animateScrollToItem(0) }
+                                    },
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Default.KeyboardArrowUp,
+                                        contentDescription = "Scroll to top",
+                                        tint = MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier.size(22.dp),
+                                    )
+                                }
                             }
                         }
                     }

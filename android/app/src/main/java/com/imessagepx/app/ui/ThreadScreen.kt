@@ -492,6 +492,7 @@ fun ThreadScreen(
                         onTap = {
                             if (isFailed && msg.text.isNotBlank()) {
                                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                scope.launch { listState.animateScrollToItem(0) }
                                 scope.launch { onRetryMessage(msg.id, msg.text) }
                             } else {
                                 expandedTimeId = if (expandedTimeId == msg.id) null else msg.id
