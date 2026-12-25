@@ -244,244 +244,686 @@ struct TailscaleGuideSheet: View {
     }
 }
 
+private struct V2Theme {
+    let colorScheme: ColorScheme
+
+    var isDark: Bool { colorScheme == .dark }
+
+    var cobalt: Color { Color(red: 0x21 / 255.0, green: 0x47 / 255.0, blue: 0xC2 / 255.0) }
+    var windowBg: Color { isDark ? Color(red: 0x0F / 255.0, green: 0x10 / 255.0, blue: 0x14 / 255.0) : Color(red: 0xF5 / 255.0, green: 0xF6 / 255.0, blue: 0xFA / 255.0) }
+    var primaryText: Color { isDark ? Color(red: 0xF5 / 255.0, green: 0xF6 / 255.0, blue: 0xF8 / 255.0) : Color(red: 0x11 / 255.0, green: 0x13 / 255.0, blue: 0x1A / 255.0) }
+    var secondaryText: Color { isDark ? Color(red: 0xA8 / 255.0, green: 0xAD / 255.0, blue: 0xBA / 255.0) : Color(red: 0x52 / 255.0, green: 0x58 / 255.0, blue: 0x66 / 255.0) }
+    var footerButtonText: Color { isDark ? Color(red: 0xC9 / 255.0, green: 0xCC / 255.0, blue: 0xD6 / 255.0) : Color(red: 0x3B / 255.0, green: 0x40 / 255.0, blue: 0x4E / 255.0) }
+    var tertiaryText: Color { isDark ? Color(red: 0x8E / 255.0, green: 0x93 / 255.0, blue: 0xA1 / 255.0) : Color(red: 0x66 / 255.0, green: 0x6C / 255.0, blue: 0x7A / 255.0) }
+    var accentLabel: Color { isDark ? Color(red: 0x9D / 255.0, green: 0xB8 / 255.0, blue: 0xFF / 255.0) : cobalt }
+    var selectedStepFill: Color { isDark ? Color(red: 0x1A / 255.0, green: 0x21 / 255.0, blue: 0x40 / 255.0) : Color(red: 0xEA / 255.0, green: 0xF0 / 255.0, blue: 0xFF / 255.0) }
+    var selectedStepBorder: Color { isDark ? Color(red: 0x6F / 255.0, green: 0x86 / 255.0, blue: 0xD6 / 255.0) : cobalt }
+    var selectedCircleNumeral: Color { isDark ? Color(red: 0x0F / 255.0, green: 0x10 / 255.0, blue: 0x14 / 255.0) : Color.white }
+    var divider: Color { isDark ? Color(red: 0x23 / 255.0, green: 0x25 / 255.0, blue: 0x2D / 255.0) : Color(red: 0xDD / 255.0, green: 0xE1 / 255.0, blue: 0xEA / 255.0) }
+    var cobaltCaption: Color { Color(red: 0xE3 / 255.0, green: 0xEA / 255.0, blue: 0xFF / 255.0) }
+    var statusReady: Color { isDark ? Color(red: 0x4A / 255.0, green: 0xDE / 255.0, blue: 0x80 / 255.0) : Color(red: 0x16 / 255.0, green: 0xA3 / 255.0, blue: 0x4A / 255.0) }
+    var statusWaiting: Color { isDark ? Color(red: 0xFB / 255.0, green: 0xBF / 255.0, blue: 0x24 / 255.0) : Color(red: 0xD9 / 255.0, green: 0x77 / 255.0, blue: 0x06 / 255.0) }
+    var statusError: Color { isDark ? Color(red: 0xF8 / 255.0, green: 0x71 / 255.0, blue: 0x71 / 255.0) : Color(red: 0xDC / 255.0, green: 0x26 / 255.0, blue: 0x26 / 255.0) }
+    var hoverFill: Color { isDark ? Color.white.opacity(0.06) : Color.black.opacity(0.05) }
+    var pressedFill: Color { isDark ? Color.white.opacity(0.12) : Color.black.opacity(0.10) }
+}
+
+private struct V2FooterButtonStyle: ButtonStyle {
+    let theme: V2Theme
+    let isHovered: Bool
+    let isFocused: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.system(size: 13, weight: .medium))
+            .foregroundColor(theme.footerButtonText)
+            .padding(.horizontal, 10)
+            .frame(minHeight: 44)
+            .background(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(configuration.isPressed ? theme.pressedFill : (isHovered ? theme.hoverFill : Color.clear))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .stroke(isFocused ? theme.accentLabel : Color.clear, lineWidth: 2)
+            )
+            .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+    }
+}
+
+private struct V2FooterButton: View {
+    let title: String
+    let theme: V2Theme
+    let action: () -> Void
+    @State private var isHovered = false
+    @FocusState private var isFocused: Bool
+
+    var body: some View {
+        Button(action: action) {
+            Text(title)
+        }
+        .buttonStyle(V2FooterButtonStyle(theme: theme, isHovered: isHovered, isFocused: isFocused))
+        .focusable()
+        .focused($isFocused)
+        .onHover { isHovered = $0 }
+    }
+}
+
+private struct V2StepCard: View {
+    let number: String
+    let title: String
+    let description: String
+    let isSelected: Bool
+    let theme: V2Theme
+    let action: () -> Void
+    @FocusState private var isFocused: Bool
+
+    var body: some View {
+        Button(action: action) {
+            HStack(alignment: .center, spacing: 14) {
+                Text(number)
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundColor(isSelected ? theme.selectedCircleNumeral : theme.secondaryText)
+                    .frame(width: 24, height: 24)
+                    .background(
+                        Circle()
+                            .fill(isSelected ? theme.accentLabel : Color.clear)
+                    )
+                    .overlay(
+                        Circle()
+                            .stroke(isSelected ? Color.clear : theme.divider, lineWidth: 1.5)
+                    )
+
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(title)
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundColor(theme.primaryText)
+                    Text(description)
+                        .font(.system(size: 12.5))
+                        .foregroundColor(theme.secondaryText)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
+                Spacer(minLength: 0)
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .fill(isSelected ? theme.selectedStepFill : Color.clear)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .stroke(
+                        isFocused ? theme.accentLabel : (isSelected ? theme.selectedStepBorder : theme.divider),
+                        lineWidth: (isSelected || isFocused) ? 2 : 1
+                    )
+            )
+            .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .focusable()
+        .focused($isFocused)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : [.isButton])
+    }
+}
+
+private struct V2WindowOcclusionReader: NSViewRepresentable {
+    @Binding var isVisible: Bool
+
+    func makeNSView(context: Context) -> NSView {
+        let view = NSView()
+        DispatchQueue.main.async {
+            context.coordinator.observe(view.window)
+        }
+        return view
+    }
+
+    func updateNSView(_ nsView: NSView, context: Context) {
+        DispatchQueue.main.async {
+            context.coordinator.observe(nsView.window)
+        }
+    }
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(isVisible: $isVisible)
+    }
+
+    final class Coordinator: NSObject {
+        @Binding var isVisible: Bool
+        private weak var observedWindow: NSWindow?
+
+        init(isVisible: Binding<Bool>) {
+            self._isVisible = isVisible
+        }
+
+        func observe(_ window: NSWindow?) {
+            guard observedWindow !== window else { return }
+            if let old = observedWindow {
+                NotificationCenter.default.removeObserver(self, name: NSWindow.didChangeOcclusionStateNotification, object: old)
+            }
+            observedWindow = window
+            if let win = window {
+                updateVisibility(win)
+                NotificationCenter.default.addObserver(
+                    self,
+                    selector: #selector(occlusionChanged(_:)),
+                    name: NSWindow.didChangeOcclusionStateNotification,
+                    object: win
+                )
+            } else {
+                isVisible = false
+            }
+        }
+
+        @objc private func occlusionChanged(_ note: Notification) {
+            if let win = note.object as? NSWindow {
+                updateVisibility(win)
+            }
+        }
+
+        private func updateVisibility(_ window: NSWindow) {
+            let visible = window.occlusionState.contains(.visible)
+            if isVisible != visible {
+                isVisible = visible
+            }
+        }
+
+        deinit {
+            NotificationCenter.default.removeObserver(self)
+        }
+    }
+}
+
+private struct V2ConnectedIllustration: View {
+    let isConnected: Bool
+    let isWindowVisible: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var dotProgress: CGFloat = 0.0
+
+    private var shouldAnimate: Bool {
+        isConnected && isWindowVisible && !reduceMotion
+    }
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 16) {
+            laptopGlyph
+            connectorLine
+                .overlay(alignment: .bottom) {
+                    if isConnected {
+                        Text("Live over Tailscale")
+                            .font(.system(size: 12.5, weight: .medium))
+                            .foregroundColor(Color(red: 0xE3 / 255.0, green: 0xEA / 255.0, blue: 0xFF / 255.0))
+                            .fixedSize()
+                            .offset(y: 26)
+                    }
+                }
+            phoneGlyph
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Connected between Mac and Android over Tailscale")
+        .onAppear { syncAnimation() }
+        .onChange(of: shouldAnimate) { _, _ in syncAnimation() }
+    }
+
+    private func syncAnimation() {
+        if shouldAnimate {
+            dotProgress = 0.0
+            withAnimation(.easeInOut(duration: 2.4).repeatForever(autoreverses: true)) {
+                dotProgress = 1.0
+            }
+        } else {
+            withAnimation(.easeInOut(duration: 0.2)) {
+                dotProgress = 0.5
+            }
+        }
+    }
+
+    private var laptopGlyph: some View {
+        VStack(spacing: 8) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .stroke(Color.white, lineWidth: 2.5)
+                    .frame(width: 96, height: 64)
+                chatBubbleGlyph(width: 44, height: 28)
+            }
+            Capsule()
+                .fill(Color.white)
+                .frame(width: 118, height: 2.5)
+        }
+        .frame(height: 82)
+    }
+
+    private var phoneGlyph: some View {
+        ZStack(alignment: .top) {
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .stroke(Color.white, lineWidth: 2.5)
+                .frame(width: 58, height: 102)
+            Circle()
+                .fill(Color.white)
+                .frame(width: 4, height: 4)
+                .padding(.top, 9)
+            chatBubbleGlyph(width: 32, height: 22)
+                .padding(.top, 38)
+        }
+        .frame(height: 102)
+    }
+
+    private func chatBubbleGlyph(width: CGFloat, height: CGFloat) -> some View {
+        Canvas { ctx, size in
+            let w = size.width
+            let h = size.height
+            let r: CGFloat = min(w, h) * 0.26
+            let tailH: CGFloat = h * 0.24
+            let bodyH = h - tailH
+            var path = Path()
+            path.move(to: CGPoint(x: r, y: 0))
+            path.addLine(to: CGPoint(x: w - r, y: 0))
+            path.addArc(center: CGPoint(x: w - r, y: r), radius: r, startAngle: .degrees(-90), endAngle: .degrees(0), clockwise: false)
+            path.addLine(to: CGPoint(x: w, y: bodyH - r))
+            path.addArc(center: CGPoint(x: w - r, y: bodyH - r), radius: r, startAngle: .degrees(0), endAngle: .degrees(90), clockwise: false)
+            path.addLine(to: CGPoint(x: w * 0.36, y: bodyH))
+            path.addLine(to: CGPoint(x: w * 0.18, y: h))
+            path.addLine(to: CGPoint(x: w * 0.20, y: bodyH))
+            path.addLine(to: CGPoint(x: r, y: bodyH))
+            path.addArc(center: CGPoint(x: r, y: bodyH - r), radius: r, startAngle: .degrees(90), endAngle: .degrees(180), clockwise: false)
+            path.addLine(to: CGPoint(x: 0, y: r))
+            path.addArc(center: CGPoint(x: r, y: r), radius: r, startAngle: .degrees(180), endAngle: .degrees(270), clockwise: false)
+            path.closeSubpath()
+            ctx.stroke(path, with: .color(.white), lineWidth: 2.5)
+        }
+        .frame(width: width, height: height)
+    }
+
+    private var connectorLine: some View {
+        ZStack(alignment: .leading) {
+            Rectangle()
+                .fill(Color.white.opacity(0.65))
+                .frame(width: 220, height: 1.5)
+            Circle()
+                .fill(Color.white)
+                .frame(width: 10, height: 10)
+                .offset(x: (220 - 10) * (reduceMotion || !shouldAnimate ? 0.5 : dotProgress))
+                .accessibilityHidden(true)
+        }
+        .frame(width: 220, height: 14)
+    }
+}
+
 struct ContentView: View {
     @ObservedObject var controller: CobaltController
+    @Environment(\.colorScheme) private var colorScheme
     @State private var copiedField: String? = nil
     @State private var showTailscaleGuide = false
     @State private var showPairingOverride = false
     @State private var qrStep = 1
+    @State private var isWindowVisible = true
+
+    private var theme: V2Theme { V2Theme(colorScheme: colorScheme) }
 
     private var showingConnectedPage: Bool {
         controller.isPhoneConnected && !showPairingOverride
     }
 
+    private var statusDotColor: Color {
+        if !controller.isRunning || !controller.hasFullDiskAccess {
+            return theme.statusError
+        }
+        if controller.tailscaleIp == nil {
+            return theme.statusWaiting
+        }
+        return theme.statusReady
+    }
+
+    private var currentQrPayload: String {
+        qrStep == 1 ? controller.apkDownloadUrl : controller.pairUri
+    }
+
+    private var currentQrEmptyHint: String {
+        if qrStep == 1 {
+            return controller.apkBundled
+                ? "Turn on Tailscale to generate QR"
+                : "APK not bundled in this build"
+        }
+        return "Turn on Tailscale to generate QR"
+    }
+
+    private var currentQrCaption: String {
+        qrStep == 1
+            ? "Step 1 · Downloads from this Mac"
+            : "Step 2 · Scan inside the app"
+    }
+
+    private var currentQrA11yLabel: String {
+        qrStep == 1
+            ? "Step 1 QR code: Install the Android app"
+            : "Step 2 QR code: Pair your phone"
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            // Header
-            HStack(spacing: 12) {
-                if let appIcon = NSApp.applicationIconImage {
-                    Image(nsImage: appIcon)
-                        .resizable()
-                        .interpolation(.high)
-                        .frame(width: 44, height: 44)
-                } else {
-                    Image(systemName: "bubble.left.and.bubble.right.fill")
-                        .font(.system(size: 20))
-                        .foregroundColor(.white)
-                        .frame(width: 44, height: 44)
-                        .background(
-                            LinearGradient(
-                                colors: [
-                                    Color(red: 0.14, green: 0.49, blue: 1.0),
-                                    Color(red: 0.02, green: 0.28, blue: 0.78),
-                                ],
-                                startPoint: .top,
-                                endPoint: .bottom
-                            )
-                        )
-                        .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
-                }
-
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Cobalt")
-                        .font(.system(size: 20, weight: .bold))
-                    Text(showingConnectedPage
-                        ? "Connected over Tailscale"
-                        : "Private Android bridge")
-                        .font(.system(size: 11.5))
-                        .foregroundColor(.secondary)
-                }
-
-                Spacer()
-
-                HStack(spacing: 6) {
-                    Circle()
-                        .fill(controller.isPhoneConnected || (controller.isRunning && controller.hasFullDiskAccess && controller.tailscaleIp != nil) ? Color.green : Color.orange)
-                        .frame(width: 7, height: 7)
-                    Text(showingConnectedPage ? "Connected" : controller.statusText)
-                        .font(.system(size: 11, weight: .medium))
-                        .lineLimit(1)
-                }
-                .padding(.horizontal, 9)
-                .padding(.vertical, 4)
-                .background(Color.primary.opacity(0.06))
-                .clipShape(Capsule())
-            }
-
-            if !controller.hasFullDiskAccess {
-                bannerRow(
-                    icon: "lock.shield.fill",
-                    text: "Enable Full Disk Access for Cobalt.",
-                    buttonTitle: "Open Settings",
-                    action: { controller.openFullDiskAccessSettings() }
-                )
-            } else if controller.tailscaleIp == nil {
-                bannerRow(
-                    icon: "network.slash",
-                    text: controller.tailscaleInstalled
-                        ? "Turn on Tailscale to connect."
-                        : "Install Tailscale for private access.",
-                    buttonTitle: "Guide",
-                    action: { showTailscaleGuide = true }
-                )
-            }
-
-            // Center content fills the square evenly
-            Group {
-                if showingConnectedPage {
-                    connectedDashboard
-                        .transition(.opacity.combined(with: .scale(scale: 0.98)))
-                } else {
-                    qrPairingSection
-                        .transition(.opacity.combined(with: .scale(scale: 0.98)))
-                }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-
-            // Compact footer
-            VStack(spacing: 8) {
-                HStack(spacing: 6) {
-                    if showingConnectedPage {
-                        Button("Pair Device") {
-                            withAnimation(.easeInOut(duration: 0.2)) {
-                                showPairingOverride = true
-                            }
-                        }
-                        .controlSize(.small)
-                    } else if controller.isPhoneConnected {
-                        Button("Status") {
-                            withAnimation(.easeInOut(duration: 0.2)) {
-                                showPairingOverride = false
-                            }
-                        }
-                        .controlSize(.small)
-                    }
-
-                    Button(copiedField == "url" ? "Copied" : "Copy URL") {
-                        copyToClipboard(controller.bridgeUrl, key: "url")
-                    }
-                    .controlSize(.small)
-
-                    Button(copiedField == "token" ? "Copied" : "Token") {
-                        copyToClipboard(controller.config.token, key: "token")
-                    }
-                    .controlSize(.small)
-
-                    Spacer()
-
-                    Button("Guide") {
-                        showTailscaleGuide = true
-                    }
-                    .controlSize(.small)
-
-                    Button("Refresh") {
-                        controller.restart()
-                    }
-                    .controlSize(.small)
-                }
-
-                HStack {
-                    if controller.hasFullDiskAccess {
-                        Text("\(controller.messageCount) msgs")
-                            .font(.system(size: 10.5))
-                            .foregroundColor(.secondary)
-                    }
-                    Spacer()
-                    if let ip = controller.tailscaleIp {
-                        Text("\(ip):\(String(controller.config.port))")
-                            .font(.system(size: 10.5, design: .monospaced))
-                            .foregroundColor(.secondary)
-                    }
-                }
+        Group {
+            if showingConnectedPage {
+                connectedLayout
+                    .transition(.opacity)
+            } else {
+                setupLayout
+                    .transition(.opacity)
             }
         }
-        .padding(18)
-        .frame(width: 500, height: 500)
+        .frame(minWidth: 760, idealWidth: 760, maxWidth: .infinity, minHeight: 520, idealHeight: 520, maxHeight: .infinity)
+        .background(theme.windowBg)
+        .background(V2WindowOcclusionReader(isVisible: $isWindowVisible))
         .animation(.easeInOut(duration: 0.25), value: showingConnectedPage)
         .sheet(isPresented: $showTailscaleGuide) {
             TailscaleGuideSheet(controller: controller)
         }
     }
 
-    private var qrPairingSection: some View {
-        VStack(spacing: 12) {
-            Picker("Step", selection: $qrStep) {
-                Text("1. Install APK").tag(1)
-                Text("2. Pair Phone").tag(2)
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .frame(maxWidth: 260)
+    private var setupLayout: some View {
+        HStack(spacing: 0) {
+            // Left solid Cobalt panel (320 pt, full height)
+            ZStack {
+                theme.cobalt
+                VStack(spacing: 18) {
+                    if !currentQrPayload.isEmpty, let img = makeQRCodeImage(currentQrPayload, size: 200) {
+                        Image(nsImage: img)
+                            .interpolation(.none)
+                            .resizable()
+                            .frame(width: 200, height: 200)
+                            .padding(28)
+                            .background(Color.white)
+                            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                            .shadow(color: Color.black.opacity(0.24), radius: 20, x: 0, y: 10)
+                            .accessibilityLabel(currentQrA11yLabel)
+                    } else {
+                        VStack(spacing: 10) {
+                            Image(systemName: "qrcode")
+                                .font(.system(size: 36))
+                                .foregroundColor(Color(red: 0x66 / 255.0, green: 0x6C / 255.0, blue: 0x7A / 255.0))
+                            Text(currentQrEmptyHint)
+                                .font(.system(size: 12.5, weight: .medium))
+                                .foregroundColor(Color(red: 0x3B / 255.0, green: 0x40 / 255.0, blue: 0x4E / 255.0))
+                                .multilineTextAlignment(.center)
+                                .padding(.horizontal, 16)
+                        }
+                        .frame(width: 200, height: 200)
+                        .padding(28)
+                        .background(Color.white)
+                        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                        .shadow(color: Color.black.opacity(0.24), radius: 20, x: 0, y: 10)
+                        .accessibilityElement(children: .combine)
+                        .accessibilityLabel("\(currentQrA11yLabel). \(currentQrEmptyHint)")
+                    }
 
-            if qrStep == 1 {
-                qrCard(
-                    step: "STEP 1",
-                    title: "Install Android App",
-                    subtitle: "Scan with your phone camera to download Cobalt from this Mac.",
-                    payload: controller.apkDownloadUrl,
-                    emptyHint: controller.apkBundled
-                        ? "Turn on Tailscale to generate QR"
-                        : "APK not bundled in this build"
-                )
-            } else {
-                qrCard(
-                    step: "STEP 2",
-                    title: "Scan to Pair",
-                    subtitle: "Open Cobalt on Android, tap Scan QR Code, and scan this.",
-                    payload: controller.pairUri,
-                    emptyHint: "Turn on Tailscale to generate QR"
-                )
+                    Text(currentQrCaption)
+                        .font(.system(size: 12))
+                        .foregroundColor(theme.cobaltCaption)
+                }
             }
+            .frame(width: 320)
+            .frame(maxHeight: .infinity)
+
+            // Right setup panel
+            VStack(alignment: .leading, spacing: 0) {
+                Text("Cobalt")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundColor(theme.accentLabel)
+
+                Text("Your Mac messages,\non Android.")
+                    .font(.system(size: 30, weight: .bold))
+                    .foregroundColor(theme.primaryText)
+                    .lineSpacing(2)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 8)
+
+                if !controller.hasFullDiskAccess {
+                    bannerRow(
+                        icon: "lock.shield.fill",
+                        text: "Enable Full Disk Access for Cobalt.",
+                        buttonTitle: "Open Settings",
+                        action: { controller.openFullDiskAccessSettings() }
+                    )
+                    .padding(.top, 16)
+                } else if controller.tailscaleIp == nil {
+                    bannerRow(
+                        icon: "network.slash",
+                        text: controller.tailscaleInstalled
+                            ? "Turn on Tailscale to connect."
+                            : "Install Tailscale for private access.",
+                        buttonTitle: "Guide",
+                        action: { showTailscaleGuide = true }
+                    )
+                    .padding(.top, 16)
+                }
+
+                VStack(spacing: 10) {
+                    V2StepCard(
+                        number: "1",
+                        title: "Install the Android app",
+                        description: "Turn on Tailscale, then scan with your camera.",
+                        isSelected: qrStep == 1,
+                        theme: theme,
+                        action: { qrStep = 1 }
+                    )
+                    V2StepCard(
+                        number: "2",
+                        title: "Pair your phone",
+                        description: "In Cobalt, tap Scan QR Code.",
+                        isSelected: qrStep == 2,
+                        theme: theme,
+                        action: { qrStep = 2 }
+                    )
+                }
+                .padding(.top, 24)
+
+                Spacer(minLength: 12)
+
+                // Status row
+                HStack(spacing: 8) {
+                    HStack(spacing: 7) {
+                        Circle()
+                            .fill(statusDotColor)
+                            .frame(width: 7, height: 7)
+                            .accessibilityHidden(true)
+                        Text(controller.statusText)
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundColor(theme.primaryText)
+                            .lineLimit(1)
+                    }
+                    .accessibilityElement(children: .combine)
+
+                    Spacer()
+
+                    if let ip = controller.tailscaleIp {
+                        Text("\(ip):\(String(controller.config.port))")
+                            .font(.system(size: 11.5, design: .monospaced))
+                            .foregroundColor(theme.tertiaryText)
+                    }
+                }
+                .padding(.bottom, 10)
+
+                Rectangle()
+                    .fill(theme.divider)
+                    .frame(height: 1)
+
+                // Footer buttons
+                HStack(spacing: 2) {
+                    if controller.isPhoneConnected {
+                        V2FooterButton(title: "Status", theme: theme) {
+                            withAnimation(.easeInOut(duration: 0.2)) {
+                                showPairingOverride = false
+                            }
+                        }
+                    }
+
+                    V2FooterButton(title: copiedField == "url" ? "Copied" : "Copy URL", theme: theme) {
+                        copyToClipboard(controller.bridgeUrl, key: "url")
+                    }
+
+                    V2FooterButton(title: copiedField == "token" ? "Copied" : "Token", theme: theme) {
+                        copyToClipboard(controller.config.token, key: "token")
+                    }
+
+                    V2FooterButton(title: "Guide", theme: theme) {
+                        showTailscaleGuide = true
+                    }
+
+                    V2FooterButton(title: "Refresh", theme: theme) {
+                        controller.restart()
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+                if controller.hasFullDiskAccess {
+                    Text("\(controller.messageCount) msgs")
+                        .font(.system(size: 11))
+                        .foregroundColor(theme.tertiaryText)
+                        .monospacedDigit()
+                        .padding(.leading, 10)
+                }
+            }
+            .padding(.top, 40)
+            .padding(.horizontal, 36)
+            .padding(.bottom, 12)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
+        .ignoresSafeArea(.container, edges: .top)
     }
 
-    private var connectedDashboard: some View {
-        VStack(spacing: 12) {
-            HStack(spacing: 14) {
-                ZStack {
-                    Circle()
-                        .fill(Color.green.opacity(0.16))
-                        .frame(width: 50, height: 50)
-                    Image(systemName: "checkmark.circle.fill")
-                        .font(.system(size: 26))
-                        .foregroundColor(.green)
+    private var connectedLayout: some View {
+        VStack(spacing: 0) {
+            // Top Cobalt panel (270 pt)
+            ZStack {
+                theme.cobalt
+                V2ConnectedIllustration(
+                    isConnected: controller.isPhoneConnected,
+                    isWindowVisible: isWindowVisible
+                )
+            }
+            .frame(height: 270)
+            .frame(maxWidth: .infinity)
+
+            // Middle info & stats row
+            VStack(alignment: .leading, spacing: 14) {
+                if !controller.hasFullDiskAccess {
+                    bannerRow(
+                        icon: "lock.shield.fill",
+                        text: "Enable Full Disk Access for Cobalt.",
+                        buttonTitle: "Open Settings",
+                        action: { controller.openFullDiskAccessSettings() }
+                    )
+                } else if controller.tailscaleIp == nil {
+                    bannerRow(
+                        icon: "network.slash",
+                        text: controller.tailscaleInstalled
+                            ? "Turn on Tailscale to connect."
+                            : "Install Tailscale for private access.",
+                        buttonTitle: "Guide",
+                        action: { showTailscaleGuide = true }
+                    )
                 }
 
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(controller.connectedClients > 1
-                        ? "\(controller.connectedClients) devices connected"
-                        : "Phone connected")
-                        .font(.system(size: 16, weight: .semibold))
-                    Text("Live sync is active over Tailscale. You can close this window and Cobalt stays in the menu bar.")
-                        .font(.system(size: 11.5))
-                        .foregroundColor(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
+                HStack(alignment: .center, spacing: 24) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(controller.connectedClients > 1
+                            ? "\(controller.connectedClients) devices connected"
+                            : "Phone connected")
+                            .font(.system(size: 30, weight: .bold))
+                            .foregroundColor(theme.primaryText)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                        Text("Close this window anytime.\nCobalt stays in the menu bar.")
+                            .font(.system(size: 12.5))
+                            .foregroundColor(theme.secondaryText)
+                            .lineSpacing(2)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+
+                    Spacer(minLength: 16)
+
+                    HStack(alignment: .top, spacing: 28) {
+                        statItem(
+                            value: controller.hasFullDiskAccess ? "\(controller.messageCount)" : "Pending",
+                            label: "Messages"
+                        )
+                        statItem(
+                            value: "\(controller.contactsCount)",
+                            label: "Contacts"
+                        )
+                        statItem(
+                            value: formattedLastActivity,
+                            label: "Last activity"
+                        )
+                    }
                 }
+            }
+            .padding(.horizontal, 36)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+
+            Rectangle()
+                .fill(theme.divider)
+                .frame(height: 1)
+
+            // Footer
+            HStack(spacing: 4) {
+                HStack(spacing: 2) {
+                    V2FooterButton(title: "Pair Device", theme: theme) {
+                        withAnimation(.easeInOut(duration: 0.2)) {
+                            showPairingOverride = true
+                        }
+                    }
+
+                    V2FooterButton(title: copiedField == "url" ? "Copied" : "Copy URL", theme: theme) {
+                        copyToClipboard(controller.bridgeUrl, key: "url")
+                    }
+
+                    V2FooterButton(title: copiedField == "token" ? "Copied" : "Token", theme: theme) {
+                        copyToClipboard(controller.config.token, key: "token")
+                    }
+                }
+
                 Spacer()
-            }
-            .padding(16)
-            .background(Color.primary.opacity(0.04))
-            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
 
-            HStack(spacing: 10) {
-                statCard(
-                    title: "Messages",
-                    value: controller.hasFullDiskAccess ? "\(controller.messageCount)" : "Pending",
-                    icon: "bubble.left.and.bubble.right.fill"
-                )
-                statCard(
-                    title: "Contacts",
-                    value: "\(controller.contactsCount)",
-                    icon: "person.2.fill"
-                )
-            }
+                if let ip = controller.tailscaleIp {
+                    Text("\(ip):\(String(controller.config.port))")
+                        .font(.system(size: 11.5, design: .monospaced))
+                        .foregroundColor(theme.tertiaryText)
+                }
 
-            statCard(
-                title: "Last Activity",
-                value: formattedLastActivity,
-                icon: "clock.fill"
-            )
+                Spacer()
+
+                HStack(spacing: 2) {
+                    V2FooterButton(title: "Guide", theme: theme) {
+                        showTailscaleGuide = true
+                    }
+
+                    V2FooterButton(title: "Refresh", theme: theme) {
+                        controller.restart()
+                    }
+                }
+            }
+            .padding(.horizontal, 26)
+            .padding(.vertical, 6)
         }
+        .ignoresSafeArea(.container, edges: .top)
+    }
+
+    private func statItem(value: String, label: String) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(value)
+                .font(.system(size: 26, weight: .semibold))
+                .monospacedDigit()
+                .foregroundColor(theme.primaryText)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+            Text(label)
+                .font(.system(size: 12))
+                .foregroundColor(theme.secondaryText)
+                .lineLimit(1)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(label): \(value)")
     }
 
     private var formattedLastActivity: String {
@@ -491,88 +933,26 @@ struct ContentView: View {
         return df.string(from: date)
     }
 
-    private func statCard(title: String, value: String, icon: String) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 6) {
-                Image(systemName: icon)
-                    .font(.system(size: 11))
-                    .foregroundColor(.accentColor)
-                Text(title)
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundColor(.secondary)
-            }
-            Text(value)
-                .font(.system(size: 20, weight: .bold))
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(14)
-        .background(Color.primary.opacity(0.04))
-        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-    }
-
     private func bannerRow(icon: String, text: String, buttonTitle: String, action: @escaping () -> Void) -> some View {
         HStack(spacing: 10) {
             Image(systemName: icon)
-                .foregroundColor(.orange)
+                .foregroundColor(theme.statusWaiting)
             Text(text)
-                .font(.system(size: 12))
-            Spacer()
+                .font(.system(size: 12, weight: .medium))
+                .foregroundColor(theme.primaryText)
+                .lineLimit(2)
+            Spacer(minLength: 8)
             Button(buttonTitle, action: action)
                 .controlSize(.small)
         }
-        .padding(10)
-        .background(Color.orange.opacity(0.12))
+        .padding(.horizontal, 12)
+        .padding(.vertical, 9)
+        .background(theme.statusWaiting.opacity(0.14))
+        .overlay(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .stroke(theme.statusWaiting.opacity(0.35), lineWidth: 1)
+        )
         .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-    }
-
-    @ViewBuilder
-    private func qrCard(step: String, title: String, subtitle: String, payload: String, emptyHint: String) -> some View {
-        VStack(spacing: 5) {
-            Text(step)
-                .font(.system(size: 10, weight: .bold))
-                .foregroundColor(.accentColor)
-            Text(title)
-                .font(.system(size: 14, weight: .semibold))
-            Text(subtitle)
-                .font(.system(size: 11))
-                .foregroundColor(.secondary)
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
-
-            if !payload.isEmpty, let img = makeQRCodeImage(payload, size: 136) {
-                Image(nsImage: img)
-                    .interpolation(.none)
-                    .resizable()
-                    .frame(width: 128, height: 128)
-                    .padding(8)
-                    .background(Color.white)
-                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .stroke(Color.primary.opacity(0.08), lineWidth: 1)
-                    )
-                    .padding(.top, 2)
-            } else {
-                VStack(spacing: 6) {
-                    Image(systemName: "qrcode")
-                        .font(.system(size: 28))
-                        .foregroundColor(.secondary.opacity(0.5))
-                    Text(emptyHint)
-                        .font(.system(size: 11))
-                        .foregroundColor(.secondary)
-                        .multilineTextAlignment(.center)
-                        .padding(.horizontal, 10)
-                }
-                .frame(width: 144, height: 144)
-                .background(Color.primary.opacity(0.03))
-                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                .padding(.top, 2)
-            }
-        }
-        .padding(10)
-        .frame(maxWidth: .infinity)
-        .background(Color.primary.opacity(0.04))
-        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 
     private func copyToClipboard(_ value: String, key: String) {
@@ -713,8 +1093,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let hosting = NSHostingController(rootView: ContentView(controller: controller))
             let win = NSWindow(contentViewController: hosting)
             win.title = "Cobalt"
-            win.styleMask = [.titled, .closable, .miniaturizable]
+            win.styleMask = [.titled, .closable, .miniaturizable, .fullSizeContentView]
+            win.titleVisibility = .hidden
+            win.titlebarAppearsTransparent = true
+            win.isMovableByWindowBackground = true
             win.isReleasedWhenClosed = false
+            win.setContentSize(NSSize(width: 760, height: 520))
             win.center()
             self.window = win
         }
