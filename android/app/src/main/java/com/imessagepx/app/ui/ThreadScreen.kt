@@ -519,7 +519,7 @@ fun ThreadScreen(
                         config = config,
                         api = api,
                         onTap = {
-                            if (isFailed && msg.id < 0 && msg.text.isNotBlank()) {
+                            if (isFailed && msg.text.isNotBlank()) {
                                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 scope.launch { onRetryMessage(msg.id, msg.text) }
                             } else {
@@ -894,7 +894,7 @@ private fun MessageBubble(
                 modifier = Modifier
                     .padding(end = 8.dp, top = 2.dp)
                     .then(
-                        if (isFailed && message.id < 0 && message.text.isNotBlank()) {
+                        if (isFailed && message.text.isNotBlank()) {
                             Modifier.clickable(onClick = onTap)
                         } else Modifier
                     ),

@@ -298,9 +298,11 @@ class ChatRepository(
     }
 
     suspend fun retryMessage(chatId: Long, tempId: Long, text: String): Result<Unit> {
-        _messagesByChat.update { current ->
-            val existing = current[chatId] ?: return@update current
-            current + (chatId to existing.filterNot { it.id == tempId })
+        if (tempId < 0) {
+            _messagesByChat.update { current ->
+                val existing = current[chatId] ?: return@update current
+                current + (chatId to existing.filterNot { it.id == tempId })
+            }
         }
         return sendMessage(chatId, text)
     }
