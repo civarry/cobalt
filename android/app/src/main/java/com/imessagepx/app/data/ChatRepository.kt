@@ -313,13 +313,36 @@ class ChatRepository(
     }
 
     suspend fun retryMessage(chatId: Long, tempId: Long, text: String): Result<Unit> {
+        val trimmed = text.trim()
+        if (trimmed.isEmpty()) return Result.success(Unit)
+        val cfg = _config.value
+        if (!cfg.isConfigured) return Result.failure(IllegalStateException("Not configured"))
+
+        // If retrying a temporary optimistic bubble, flip it back to "sending" in place (no duplicate).
         if (tempId < 0) {
             _messagesByChat.update { current ->
                 val existing = current[chatId] ?: return@update current
-                current + (chatId to existing.filterNot { it.id == tempId })
+                current + (chatId to existing.map {
+                    if (it.id == tempId) it.copy(sendState = "sending", error = 0) else it
+                })
+            }
+            return api.sendText(cfg, chatId, trimmed).onFailure { e ->
+                _messagesByChat.update { current ->
+                    val existing = current[chatId] ?: return@update current
+                    current + (chatId to existing.map {
+                        if (it.id == tempId) it.copy(sendState = "failed", error = 1) else it
+                    })
+                }
+                _error.value = e.message ?: "Send failed"
             }
         }
-        return sendMessage(chatId, text)
+
+        // For an existing failed server row, hide that old failed entry locally while sending a replacement.
+        _messagesByChat.update { current ->
+            val existing = current[chatId] ?: return@update current
+            current + (chatId to existing.filterNot { it.id == tempId })
+        }
+        return sendMessage(chatId, trimmed)
     }
 
     suspend fun sendNewMessage(handle: String, text: String): Result<Unit> {

@@ -197,8 +197,12 @@ fun ThreadScreen(
     }
 
     LaunchedEffect(messages.size) {
-        if (messages.isNotEmpty() && listState.firstVisibleItemIndex >= (messages.size - 5).coerceAtLeast(0)) {
-            listState.scrollToItem(messages.lastIndex)
+        if (messages.isNotEmpty()) {
+            val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+            val nearBottom = lastVisible >= (messages.size - 4).coerceAtLeast(0)
+            if (nearBottom || messages.last().isFromMe && messages.last().sendState == "sending") {
+                listState.scrollToItem(messages.lastIndex)
+            }
         }
     }
 
@@ -894,7 +898,7 @@ private fun MessageBubble(
                 text = statusLabel,
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.Medium,
-                color = if (isFailed) MaterialTheme.colorScheme.error
+                color = if (isFailed) Color(0xFFFF453A)
                 else MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier
                     .padding(end = 8.dp, top = 2.dp)
