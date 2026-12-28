@@ -9,6 +9,7 @@ class LocalCache(context: Context) {
     private val dir = File(context.filesDir, "cobalt_cache").apply { mkdirs() }
     private val chatsFile = File(dir, "chats.json")
     private val contactsFile = File(dir, "contacts.json")
+    private val faceTimeLinksFile = File(dir, "facetime_links.json")
 
     private fun threadFile(chatId: Long) = File(dir, "chat_$chatId.json")
 
@@ -129,6 +130,43 @@ class LocalCache(context: Context) {
             )
         }
     }.getOrDefault(emptyList())
+
+    fun saveFaceTimeLinks(links: Map<Long, SavedFaceTimeLink>) {
+        runCatching {
+            val root = JSONObject()
+            links.forEach { (chatId, item) ->
+                root.put(
+                    chatId.toString(),
+                    JSONObject()
+                        .put("url", item.url)
+                        .put("senderName", item.senderName)
+                        .put("date", item.date),
+                )
+            }
+            writeAtomic(faceTimeLinksFile, root.toString())
+        }
+    }
+
+    fun loadFaceTimeLinks(): Map<Long, SavedFaceTimeLink> = runCatching {
+        if (!faceTimeLinksFile.exists()) return emptyMap()
+        val root = JSONObject(faceTimeLinksFile.readText())
+        val out = mutableMapOf<Long, SavedFaceTimeLink>()
+        val keys = root.keys()
+        while (keys.hasNext()) {
+            val key = keys.next()
+            val chatId = key.toLongOrNull() ?: continue
+            val obj = root.optJSONObject(key) ?: continue
+            val url = obj.optString("url")
+            if (isFaceTimeJoinUrl(url)) {
+                out[chatId] = SavedFaceTimeLink(
+                    url = url,
+                    senderName = obj.optString("senderName"),
+                    date = obj.optLong("date", 0L),
+                )
+            }
+        }
+        out
+    }.getOrDefault(emptyMap())
 
     private fun writeAtomic(target: File, content: String) {
         val tmp = File(dir, "${target.name}.tmp")

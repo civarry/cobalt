@@ -1,9 +1,13 @@
 package com.imessagepx.app
 
 import android.Manifest
+import android.app.PictureInPictureParams
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
+import android.util.Rational
 import androidx.core.content.FileProvider
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
@@ -40,6 +44,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import com.imessagepx.app.service.SyncCheckWorker
 import com.imessagepx.app.service.SyncService
 import com.imessagepx.app.ui.ChatListScreen
+import com.imessagepx.app.ui.FaceTimeCallOverlay
+import com.imessagepx.app.ui.FaceTimeCallSession
 import com.imessagepx.app.ui.ImageLightbox
 import com.imessagepx.app.ui.InfoSheet
 import com.imessagepx.app.ui.NewChatSheet
@@ -61,6 +67,49 @@ class MainActivity : ComponentActivity() {
 
     private var pendingChatId by mutableStateOf<Long?>(null)
     private var pendingPair by mutableStateOf<Pair<String, String>?>(null)
+    private var isInPip by mutableStateOf(false)
+    private var hasActiveFaceTime = false
+
+    private fun supportsPip(): Boolean =
+        packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
+
+    private fun buildPipParams(autoEnter: Boolean): PictureInPictureParams {
+        val builder = PictureInPictureParams.Builder()
+            .setAspectRatio(Rational(9, 16))
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            builder.setAutoEnterEnabled(autoEnter)
+            builder.setSeamlessResizeEnabled(true)
+        }
+        return builder.build()
+    }
+
+    private fun updatePipAutoEnter(active: Boolean) {
+        hasActiveFaceTime = active
+        if (!supportsPip()) return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            runCatching { setPictureInPictureParams(buildPipParams(autoEnter = active)) }
+        }
+    }
+
+    private fun enterFaceTimePip() {
+        if (!hasActiveFaceTime || !supportsPip()) return
+        runCatching { enterPictureInPictureMode(buildPipParams(autoEnter = true)) }
+    }
+
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S && hasActiveFaceTime) {
+            enterFaceTimePip()
+        }
+    }
+
+    override fun onPictureInPictureModeChanged(
+        isInPictureInPictureMode: Boolean,
+        newConfig: Configuration,
+    ) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        isInPip = isInPictureInPictureMode
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -80,6 +129,7 @@ class MainActivity : ComponentActivity() {
                 val contacts by app.repository.contacts.collectAsState()
                 val messagesByChat by app.repository.messagesByChat.collectAsState()
                 val hasMoreByChat by app.repository.hasMoreByChat.collectAsState()
+                val faceTimeLinksByChat by app.repository.faceTimeLinksByChat.collectAsState()
                 val error by app.repository.error.collectAsState()
                 val compatHint by app.repository.compatibilityHint.collectAsState()
                 val updateAvailable by app.repository.updateAvailable.collectAsState()
@@ -91,6 +141,11 @@ class MainActivity : ComponentActivity() {
                 var showInfo by remember { mutableStateOf(false) }
                 var showNewChat by remember { mutableStateOf(false) }
                 var lightboxImageUrl by remember { mutableStateOf<String?>(null) }
+                var activeFaceTime by remember { mutableStateOf<FaceTimeCallSession?>(null) }
+
+                LaunchedEffect(activeFaceTime != null) {
+                    updatePipAutoEnter(activeFaceTime != null)
+                }
 
                 LaunchedEffect(config.isConfigured) {
                     if (config.isConfigured) {
@@ -210,6 +265,7 @@ class MainActivity : ComponentActivity() {
                             val chat = chats.firstOrNull { it.id == cid } ?: return@AnimatedVisibility
                             BackHandler {
                                 when {
+                                    activeFaceTime != null -> activeFaceTime = null
                                     lightboxImageUrl != null -> lightboxImageUrl = null
                                     showInfo -> showInfo = false
                                     else -> activeChatId = null
@@ -220,11 +276,18 @@ class MainActivity : ComponentActivity() {
                                     chat = chat,
                                     messages = messagesByChat[chat.id].orEmpty(),
                                     hasMore = hasMoreByChat[chat.id] ?: false,
+                                    savedFaceTimeLink = faceTimeLinksByChat[chat.id],
                                     config = config,
                                     api = app.repository.api,
                                     onBack = { activeChatId = null },
                                     onOpenInfo = { showInfo = true },
                                     onOpenImage = { lightboxImageUrl = it },
+                                    onOpenFaceTime = { url ->
+                                        activeFaceTime = FaceTimeCallSession(
+                                            url = url,
+                                            title = chat.displayName,
+                                        )
+                                    },
                                     onLoadOlder = { beforeId ->
                                         app.repository.loadMessages(chat.id, before = beforeId)
                                     },
@@ -267,6 +330,14 @@ class MainActivity : ComponentActivity() {
                     ImageLightbox(
                         imageUrl = lightboxImageUrl,
                         onDismiss = { lightboxImageUrl = null },
+                    )
+
+                    FaceTimeCallOverlay(
+                        session = activeFaceTime,
+                        isInPip = isInPip,
+                        canEnterPip = supportsPip(),
+                        onEnterPip = { enterFaceTimePip() },
+                        onDismiss = { activeFaceTime = null },
                     )
 
                     AnimatedVisibility(

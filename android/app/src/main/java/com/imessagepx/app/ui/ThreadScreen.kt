@@ -75,22 +75,30 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.Videocam
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -116,6 +124,10 @@ import com.imessagepx.app.data.BridgeApi
 import com.imessagepx.app.data.BridgeConfig
 import com.imessagepx.app.data.ChatSummary
 import com.imessagepx.app.data.MessageItem
+import com.imessagepx.app.data.SavedFaceTimeLink
+import com.imessagepx.app.data.extractFaceTimeUrl
+import com.imessagepx.app.data.isFaceTimeJoinUrl
+import com.imessagepx.app.data.textWithoutFaceTimeUrl
 import com.imessagepx.app.ui.theme.CobaltTokens
 import com.imessagepx.app.ui.theme.IMessageBlue
 import com.imessagepx.app.ui.theme.IMessageBlueLightTop
@@ -133,16 +145,19 @@ import java.util.Locale
 private const val GROUP_GAP_MS = 5 * 60 * 1000L
 private const val HEADER_GAP_MS = 30 * 60 * 1000L
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ThreadScreen(
     chat: ChatSummary,
     messages: List<MessageItem>,
     hasMore: Boolean,
+    savedFaceTimeLink: SavedFaceTimeLink?,
     config: BridgeConfig,
     api: BridgeApi,
     onBack: () -> Unit,
     onOpenInfo: () -> Unit,
     onOpenImage: (String) -> Unit,
+    onOpenFaceTime: (String) -> Unit,
     onLoadOlder: suspend (Long) -> Boolean,
     onSendText: suspend (String) -> Result<Unit>,
     onRetryMessage: suspend (tempId: Long, text: String) -> Result<Unit>,
@@ -157,6 +172,24 @@ fun ThreadScreen(
     var loadingOlder by remember { mutableStateOf(false) }
     var sendError by remember { mutableStateOf<String?>(null) }
     var expandedTimeId by remember { mutableStateOf<Long?>(null) }
+    var showFaceTimeSheet by remember { mutableStateOf(false) }
+
+    val effectiveFaceTimeLink = remember(messages, savedFaceTimeLink) {
+        val fromMessages = messages.asReversed().firstNotNullOfOrNull { msg ->
+            val url = extractFaceTimeUrl(msg.text) ?: return@firstNotNullOfOrNull null
+            SavedFaceTimeLink(
+                url = url,
+                senderName = if (msg.isFromMe) "You" else msg.senderName,
+                date = msg.date,
+            )
+        }
+        when {
+            fromMessages == null -> savedFaceTimeLink
+            savedFaceTimeLink == null -> fromMessages
+            fromMessages.date >= savedFaceTimeLink.date -> fromMessages
+            else -> savedFaceTimeLink
+        }
+    }
 
     val imagePicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
@@ -194,6 +227,9 @@ fun ThreadScreen(
 
     val lastOutgoingId = remember(messages) {
         messages.lastOrNull { it.isFromMe }?.id
+    }
+    val latestFaceTimeMsgId = remember(messages) {
+        messages.lastOrNull { extractFaceTimeUrl(it.text) != null }?.id
     }
     val reversedMessages = remember(messages) { messages.asReversed() }
     // Show jump-to-latest only after scrolling meaningfully above recent messages (~6+ bubbles up).
@@ -254,6 +290,20 @@ fun ThreadScreen(
                                     contentDescription = "Info",
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.size(14.dp),
+                                )
+                            }
+                        }
+
+                        IconButton(
+                            onClick = { showFaceTimeSheet = true },
+                            modifier = Modifier.align(Alignment.CenterEnd),
+                        ) {
+                            Box(contentAlignment = Alignment.TopEnd) {
+                                Icon(
+                                    imageVector = Icons.Default.Videocam,
+                                    contentDescription = "FaceTime",
+                                    tint = if (effectiveFaceTimeLink != null) IMessageGreen else MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(24.dp),
                                 )
                             }
                         }
@@ -473,6 +523,8 @@ fun ThreadScreen(
                     MessageBubble(
                         message = msg,
                         isSms = chat.service.equals("SMS", ignoreCase = true),
+                        isGroup = chat.isGroup,
+                        isLatestFaceTimeLink = msg.id == latestFaceTimeMsgId,
                         isFirstInGroup = isFirstInGroup,
                         isLastInGroup = isLastInGroup,
                         showGroupName = showGroupName,
@@ -504,6 +556,7 @@ fun ThreadScreen(
                             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         },
                         onOpenImage = onOpenImage,
+                        onOpenFaceTime = onOpenFaceTime,
                     )
                 }
             }
@@ -572,6 +625,131 @@ fun ThreadScreen(
         }
         }
     }
+
+    if (showFaceTimeSheet) {
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        val saved = effectiveFaceTimeLink
+        ModalBottomSheet(
+            onDismissRequest = { showFaceTimeSheet = false },
+            sheetState = sheetState,
+            containerColor = MaterialTheme.colorScheme.surface,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 20.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clip(CircleShape)
+                            .background(IMessageGreen),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Videocam,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(24.dp),
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "FaceTime",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Text(
+                            text = if (saved != null) {
+                                val whenText = if (saved.date > 0L) formatThreadHeader(saved.date) else "this chat"
+                                "Saved link from $whenText"
+                            } else {
+                                "No saved link in this chat yet"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+
+                if (saved != null) {
+                    Button(
+                        onClick = {
+                            showFaceTimeSheet = false
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            scope.launch {
+                                onSendText("Joining our FaceTime link")
+                            }
+                            onOpenFaceTime(saved.url)
+                        },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = IMessageGreen,
+                            contentColor = Color.White,
+                        ),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(46.dp),
+                    ) {
+                        Text("Ping & Join", fontWeight = FontWeight.SemiBold)
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            showFaceTimeSheet = false
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onOpenFaceTime(saved.url)
+                        },
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(44.dp),
+                    ) {
+                        Text("Join Saved Link")
+                    }
+                    TextButton(
+                        onClick = {
+                            showFaceTimeSheet = false
+                            draft = "Can you send a new FaceTime link?"
+                        },
+                        modifier = Modifier.align(Alignment.CenterHorizontally),
+                    ) {
+                        Text("Ask for a New Link")
+                    }
+                } else {
+                    Text(
+                        text = "FaceTime links are created on an Apple device. Once they send one, Cobalt saves it here for 1-tap calls.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Button(
+                        onClick = {
+                            showFaceTimeSheet = false
+                            draft = "Can you send a FaceTime link?"
+                        },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = IMessageGreen,
+                            contentColor = Color.White,
+                        ),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(46.dp),
+                    ) {
+                        Text("Ask for a FaceTime Link", fontWeight = FontWeight.SemiBold)
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+            }
+        }
+    }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -579,6 +757,8 @@ fun ThreadScreen(
 private fun MessageBubble(
     message: MessageItem,
     isSms: Boolean,
+    isGroup: Boolean,
+    isLatestFaceTimeLink: Boolean,
     isFirstInGroup: Boolean,
     isLastInGroup: Boolean,
     showGroupName: Boolean,
@@ -590,8 +770,13 @@ private fun MessageBubble(
     onTap: () -> Unit,
     onCopy: () -> Unit,
     onOpenImage: (String) -> Unit,
+    onOpenFaceTime: (String) -> Unit,
 ) {
     val isMe = message.isFromMe
+    val faceTimeUrl = remember(message.text) { extractFaceTimeUrl(message.text) }
+    val displayText = remember(message.text, faceTimeUrl) {
+        if (faceTimeUrl != null) textWithoutFaceTimeUrl(message.text) else message.text
+    }
     val textColor = if (isMe) Color.White else MaterialTheme.colorScheme.onSecondary
     val bubbleShape = iMessageBubbleShape(isMe, isFirstInGroup, isLastInGroup)
     val bubbleBrush = if (isMe) {
@@ -784,7 +969,38 @@ private fun MessageBubble(
                     }
                 }
 
-                if (message.text.isNotBlank()) {
+                if (faceTimeUrl != null) {
+                    val cardOuterStart = if (!isMe && !isLastInGroup) 6.dp else 0.dp
+                    val cardOuterEnd = if (isMe && !isLastInGroup) 6.dp else 0.dp
+                    val timeLabel = formatBubbleTime(message.date)
+                    val cardSubtitle = if (isGroup && !isMe) {
+                        "${message.senderName} · $timeLabel"
+                    } else {
+                        timeLabel
+                    }
+                    if (isLatestFaceTimeLink) {
+                        FaceTimeLinkCard(
+                            subtitle = cardSubtitle,
+                            modifier = Modifier.padding(start = cardOuterStart, end = cardOuterEnd),
+                            onJoin = {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onOpenFaceTime(faceTimeUrl)
+                            },
+                        )
+                    } else {
+                        PastFaceTimeLinkChip(
+                            timeLabel = timeLabel,
+                            modifier = Modifier.padding(start = cardOuterStart, end = cardOuterEnd),
+                            onOpen = {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onOpenFaceTime(faceTimeUrl)
+                            },
+                        )
+                    }
+                    if (displayText.isNotBlank()) Spacer(Modifier.height(4.dp))
+                }
+
+                if (displayText.isNotBlank()) {
                     val gutter = 6.dp
                     val tailPadStart = if (!isMe && isLastInGroup) gutter + 13.dp else 13.dp
                     val tailPadEnd = if (isMe && isLastInGroup) gutter + 13.dp else 13.dp
@@ -803,24 +1019,24 @@ private fun MessageBubble(
                                 bottom = 8.dp,
                             ),
                     ) {
-                        val mayHaveUrl = remember(message.text) {
-                            message.text.contains(".") || message.text.contains("://")
+                        val mayHaveUrl = remember(displayText) {
+                            displayText.contains(".") || displayText.contains("://")
                         }
                         if (!mayHaveUrl) {
                             Text(
-                                text = message.text,
+                                text = displayText,
                                 style = MaterialTheme.typography.bodyMedium.copy(color = textColor),
                             )
                         } else {
                             val uriHandler = LocalUriHandler.current
-                            val annotated = remember(message.text, textColor) {
+                            val annotated = remember(displayText, textColor) {
                                 buildAnnotatedString {
-                                    append(message.text)
-                                    val matcher = Patterns.WEB_URL.matcher(message.text)
+                                    append(displayText)
+                                    val matcher = Patterns.WEB_URL.matcher(displayText)
                                     while (matcher.find()) {
                                         val start = matcher.start()
                                         val end = matcher.end()
-                                        val raw = message.text.substring(start, end)
+                                        val raw = displayText.substring(start, end)
                                         val url = if (raw.startsWith("http://") || raw.startsWith("https://")) raw else "https://$raw"
                                         addStyle(
                                             SpanStyle(
@@ -841,7 +1057,11 @@ private fun MessageBubble(
                                 onClick = { offset ->
                                     val hit = annotated.getStringAnnotations(tag = "URL", start = offset, end = offset).firstOrNull()
                                     if (hit != null) {
-                                        runCatching { uriHandler.openUri(hit.item) }
+                                        if (isFaceTimeJoinUrl(hit.item)) {
+                                            onOpenFaceTime(hit.item)
+                                        } else {
+                                            runCatching { uriHandler.openUri(hit.item) }
+                                        }
                                     } else {
                                         onTap()
                                     }
@@ -865,7 +1085,7 @@ private fun MessageBubble(
                     )
                 }
 
-                // Long-press menu (incoming reaction details + Copy)
+                // Long-press menu (incoming reaction details + FaceTime browser fallback + Copy)
                 DropdownMenu(
                     expanded = showMenu,
                     onDismissRequest = { showMenu = false },
@@ -891,9 +1111,28 @@ private fun MessageBubble(
                         }
                         if (message.text.isNotBlank()) HorizontalDivider()
                     }
+                    if (faceTimeUrl != null) {
+                        val bubbleCtx = LocalContext.current
+                        DropdownMenuItem(
+                            text = { Text("Open in Chrome") },
+                            leadingIcon = {
+                                Icon(
+                                    Icons.AutoMirrored.Filled.OpenInNew,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            },
+                            onClick = {
+                                showMenu = false
+                                runCatching {
+                                    bubbleCtx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(faceTimeUrl)))
+                                }
+                            },
+                        )
+                    }
                     if (message.text.isNotBlank()) {
                         DropdownMenuItem(
-                            text = { Text("Copy") },
+                            text = { Text(if (faceTimeUrl != null) "Copy Link" else "Copy") },
                             leadingIcon = {
                                 Icon(
                                     Icons.Default.ContentCopy,
@@ -1081,6 +1320,133 @@ private fun ReactionBadgeRow(
                         fontWeight = FontWeight.Bold,
                     )
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FaceTimeLinkCard(
+    subtitle: String,
+    modifier: Modifier = Modifier,
+    onJoin: () -> Unit,
+) {
+    Surface(
+        shape = RoundedCornerShape(CobaltTokens.BubbleRadius),
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        modifier = modifier
+            .width(248.dp)
+            .border(
+                width = CobaltTokens.DividerThickness,
+                color = MaterialTheme.colorScheme.outline.copy(alpha = 0.55f),
+                shape = RoundedCornerShape(CobaltTokens.BubbleRadius),
+            )
+            .clip(RoundedCornerShape(CobaltTokens.BubbleRadius))
+            .clickable(onClick = onJoin),
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(IMessageGreen),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Videocam,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "FaceTime",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            Button(
+                onClick = onJoin,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = IMessageGreen,
+                    contentColor = Color.White,
+                ),
+                shape = RoundedCornerShape(10.dp),
+                contentPadding = PaddingValues(vertical = 8.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(38.dp),
+            ) {
+                Text(
+                    text = "Join",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PastFaceTimeLinkChip(
+    timeLabel: String,
+    modifier: Modifier = Modifier,
+    onOpen: () -> Unit,
+) {
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+        modifier = modifier
+            .border(
+                width = CobaltTokens.DividerThickness,
+                color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f),
+                shape = RoundedCornerShape(14.dp),
+            )
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(onClick = onOpen),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Default.Videocam,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(16.dp),
+            )
+            Text(
+                text = "FaceTime Link",
+                style = MaterialTheme.typography.bodySmall,
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (timeLabel.isNotBlank()) {
+                Text(
+                    text = timeLabel,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
+                )
             }
         }
     }

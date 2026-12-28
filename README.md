@@ -13,7 +13,7 @@ No cloud relays, no Firebase setup, no Node.js scripts, and no macOS SIP changes
 ## Features
 
 - **Single native macOS app (`Cobalt.app`):** Built in Swift with the HTTP/WebSocket bridge and Android APK compiled inside. Reads `chat.db` and Apple Contacts in read-only mode, sends messages and attachments via AppleScript, and transcodes HEIC/TIFF images to JPEG.
-- **iMessage-style Android app (`Cobalt`):** Built in Kotlin and Jetpack Compose with blue/green bubbles, group avatars, unread dots, live read/delivery/edit sync, incoming tapback reactions, local offline cache, server-side search, FaceTime web link support, Apple Contacts editing, and a one-tap in-app updater.
+- **iMessage-style Android app (`Cobalt`):** Built in Kotlin and Jetpack Compose with blue/green bubbles, group avatars, unread dots, live read/delivery/edit sync, incoming tapback reactions, local offline cache, server-side search, clickable links, in-app FaceTime web link calls with saved thread links and Picture-in-Picture, Apple Contacts editing, and a one-tap in-app updater.
 - **Private by default:** Binds strictly to `127.0.0.1` and your Tailscale IPv4 address (never `0.0.0.0` or local Wi-Fi), secured with a 48-character random bearer token in `~/.cobalt/config.json` (`0600`).
 
 ## Quick start
@@ -36,7 +36,7 @@ No cloud relays, no Firebase setup, no Node.js scripts, and no macOS SIP changes
 ## Requirements and limits
 
 - **Mac:** macOS 13+ with Messages.app signed in and kept awake for live sync.
-- **Not supported (by design):** Deleting/unsending messages on the Mac, sending native outgoing tapbacks, and typing indicators. Cobalt avoids disabling SIP or writing directly to `chat.db`.
+- **Not supported (by design):** Placing or ringing native FaceTime calls, deleting/unsending messages on the Mac, sending native outgoing tapbacks, and typing indicators. Cobalt avoids disabling SIP or writing directly to `chat.db`.
 
 ## Build from source
 

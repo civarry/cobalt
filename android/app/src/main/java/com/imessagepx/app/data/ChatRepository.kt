@@ -39,6 +39,9 @@ class ChatRepository(
     private val _hasMoreByChat = MutableStateFlow<Map<Long, Boolean>>(emptyMap())
     val hasMoreByChat: StateFlow<Map<Long, Boolean>> = _hasMoreByChat.asStateFlow()
 
+    private val _faceTimeLinksByChat = MutableStateFlow<Map<Long, SavedFaceTimeLink>>(emptyMap())
+    val faceTimeLinksByChat: StateFlow<Map<Long, SavedFaceTimeLink>> = _faceTimeLinksByChat.asStateFlow()
+
     private val _error = MutableStateFlow<String?>(null)
     val error: StateFlow<String?> = _error.asStateFlow()
 
@@ -68,6 +71,8 @@ class ChatRepository(
             if (cachedChats.isNotEmpty()) _chats.value = cachedChats
             val cachedContacts = c.loadContacts()
             if (cachedContacts.isNotEmpty()) _contacts.value = cachedContacts
+            val cachedLinks = c.loadFaceTimeLinks()
+            if (cachedLinks.isNotEmpty()) _faceTimeLinksByChat.value = cachedLinks
         }
         scope.launch {
             settings.configFlow.collect { cfg ->
@@ -118,6 +123,7 @@ class ChatRepository(
                     val chat = _chats.value.firstOrNull { it.id == msg.chatId }
                     _incomingNotifications.tryEmit(chat to msg)
                 }
+                recordFaceTimeLinksFromMessages(msg.chatId, listOf(msg))
                 scope.launch { refreshChats() }
             }
             is SocketEvent.MessageUpdated -> {
@@ -188,6 +194,7 @@ class ChatRepository(
             onSuccess = { list ->
                 _chats.value = list
                 if (search.isBlank()) cache?.saveChats(list)
+                recordFaceTimeLinksFromChats(list)
                 _error.value = null
                 true
             },
@@ -206,6 +213,7 @@ class ChatRepository(
                 val cached = cache?.loadMessages(chatId).orEmpty()
                 if (cached.isNotEmpty()) {
                     _messagesByChat.update { it + (chatId to cached) }
+                    recordFaceTimeLinksFromMessages(chatId, cached)
                 }
             }
             api.getMessages(cfg, chatId, limit = 60, before = before)
@@ -231,6 +239,7 @@ class ChatRepository(
                     current + (chatId to merged)
                 }
                 if (before == 0L) cache?.saveMessages(chatId, updatedList.filter { it.id >= 0 })
+                recordFaceTimeLinksFromMessages(chatId, updatedList)
                 _hasMoreByChat.update { it + (chatId to hasMore) }
                 _error.value = null
                 true
@@ -366,6 +375,61 @@ class ChatRepository(
         val cfg = _config.value
         return api.sendAttachment(cfg, chatId, filename, mimeType, dataBase64, caption).onFailure { e ->
             _error.value = e.message ?: "Attachment upload failed"
+        }
+    }
+
+    private fun recordFaceTimeLinksFromMessages(chatId: Long, messages: List<MessageItem>) {
+        val newest = messages
+            .asReversed()
+            .firstNotNullOfOrNull { msg ->
+                val url = extractFaceTimeUrl(msg.text) ?: return@firstNotNullOfOrNull null
+                SavedFaceTimeLink(
+                    url = url,
+                    senderName = if (msg.isFromMe) "You" else msg.senderName,
+                    date = msg.date,
+                )
+            } ?: return
+        var changed = false
+        var snapshot: Map<Long, SavedFaceTimeLink> = emptyMap()
+        _faceTimeLinksByChat.update { current ->
+            val prev = current[chatId]
+            if (prev != null && prev.url == newest.url && prev.date >= newest.date) {
+                return@update current
+            }
+            if (prev != null && prev.date > newest.date) {
+                return@update current
+            }
+            changed = true
+            (current + (chatId to newest)).also { snapshot = it }
+        }
+        if (changed) {
+            scope.launch { cache?.saveFaceTimeLinks(snapshot) }
+        }
+    }
+
+    private fun recordFaceTimeLinksFromChats(chats: List<ChatSummary>) {
+        var changed = false
+        var snapshot: Map<Long, SavedFaceTimeLink> = emptyMap()
+        _faceTimeLinksByChat.update { current ->
+            var next = current
+            for (chat in chats) {
+                val url = extractFaceTimeUrl(chat.lastMessageText) ?: continue
+                val candidate = SavedFaceTimeLink(
+                    url = url,
+                    senderName = if (chat.lastMessageIsFromMe) "You" else chat.displayName,
+                    date = chat.lastMessageDate,
+                )
+                val prev = next[chat.id]
+                if (prev == null || (candidate.date >= prev.date && candidate.url != prev.url)) {
+                    next = next + (chat.id to candidate)
+                    changed = true
+                }
+            }
+            if (changed) snapshot = next
+            next
+        }
+        if (changed) {
+            scope.launch { cache?.saveFaceTimeLinks(snapshot) }
         }
     }
 }
