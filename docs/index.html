@@ -185,8 +185,8 @@
     .btn:hover { opacity: 0.92; }
     .shots {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
-      gap: 20px;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 18px;
       margin-bottom: 64px;
     }
     .shot-card {
@@ -330,6 +330,10 @@
           <img src="screenshots/mac-connected.png" alt="Cobalt macOS connected window syncing Apple Messages to Android over Tailscale" width="760" height="520">
           <div class="shot-caption">Live sync over Tailscale while Cobalt runs quietly in your macOS menu bar.</div>
         </div>
+        <div class="shot-card">
+          <img src="screenshots/android-facetime.png" alt="Cobalt Android iMessage thread with FaceTime web link card and saved link quick sheet" width="760" height="520">
+          <div class="shot-caption">Native Android messaging with incoming tapbacks, saved FaceTime web links, and in-app PiP calls.</div>
+        </div>
       </div>
     </div>
 
@@ -346,7 +350,7 @@
         </div>
         <div class="card">
           <h3>iMessage-Style Android UI</h3>
-          <p>Blue iMessage and green SMS bubbles, grouped tails, unread dots, incoming tapback reactions, live read/delivery/edit sync, Apple Contacts editing, and one-tap APK updates.</p>
+          <p>Blue iMessage and green SMS bubbles, grouped tails, unread dots, incoming tapback reactions, live read/delivery/edit sync, in-app FaceTime web link calls with PiP, Apple Contacts editing, and one-tap APK updates.</p>
         </div>
       </div>
     </section>
@@ -429,7 +433,7 @@
       </div>
       <div class="faq-item">
         <h3>What features are intentionally out of scope?</h3>
-        <p>Deleting or unsending messages on the Mac, sending native outgoing tapbacks, and typing indicators require disabling macOS System Integrity Protection (SIP) and injecting into <code>Messages.app</code>. Cobalt avoids that to stay safe and self-contained.</p>
+        <p>Placing or ringing native FaceTime calls, deleting or unsending messages on the Mac, sending native outgoing tapbacks, and typing indicators require disabling macOS System Integrity Protection (SIP) and injecting into Apple system processes. Cobalt avoids that to stay safe and self-contained.</p>
       </div>
     </section>
   </main>

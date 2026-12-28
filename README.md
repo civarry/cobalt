@@ -6,9 +6,9 @@ No cloud relays, no Firebase setup, no Node.js scripts, and no macOS SIP changes
 
 **Website:** [civarry.github.io/cobalt](https://civarry.github.io/cobalt/) | **Download:** [Latest Release](https://github.com/civarry/cobalt/releases/latest)
 
-| Setup | Connected |
-| --- | --- |
-| ![Cobalt macOS Setup - QR pairing for iMessage on Android](docs/screenshots/mac-setup.png) | ![Cobalt macOS Connected - live iMessage sync over Tailscale](docs/screenshots/mac-connected.png) |
+| Mac Setup | Mac Connected | Android App |
+| --- | --- | --- |
+| ![Cobalt macOS Setup - QR pairing for iMessage on Android](docs/screenshots/mac-setup.png) | ![Cobalt macOS Connected - live iMessage sync over Tailscale](docs/screenshots/mac-connected.png) | ![Cobalt Android app - iMessage thread and in-app FaceTime web link support](docs/screenshots/android-facetime.png) |
 
 ## Features
 
